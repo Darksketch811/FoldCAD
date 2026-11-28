@@ -10,6 +10,7 @@ The repository is in initial development. The detailed product and architecture 
 
 - .NET SDK 11 or later
 - Windows 11 for WPF and WebView2 development
+- Microsoft Edge WebView2 Runtime on the Windows machine
 - Node.js 24 or later for the React editor
 - Git
 
@@ -17,24 +18,46 @@ The geometry, kinematics, and project libraries can be built on Linux or macOS. 
 
 ### Build and test
 
+Build the embedded editor first, then build and test the .NET solution:
+
 ```bash
+npm --prefix src/PopUpBookStudio.Editor ci
+npm --prefix src/PopUpBookStudio.Editor run build
 dotnet restore PopUpBookStudio.slnx
 dotnet build PopUpBookStudio.slnx
 dotnet test PopUpBookStudio.slnx
+```
+
+On Windows, run the desktop app with:
+
+```bash
+dotnet run --project src/PopUpBookStudio.Desktop
 ```
 
 ## Repository layout
 
 ```text
 src/
+  PopUpBookStudio.Desktop/   WPF shell and WebView2 host
+  PopUpBookStudio.Editor/    React and TypeScript editor
   PopUpBookStudio.Geometry/   2D/3D geometry types and operations
   PopUpBookStudio.Kinematics/ Mechanism graphs and fold transforms
-  PopUpBookStudio.Project/    Project model and persistence
+  PopUpBookStudio.Project/    Versioned project model and JSON persistence
 tests/
   PopUpBookStudio.Geometry.Tests/
+  PopUpBookStudio.Project.Tests/
 ReadMe.md                     Full product specification
 CONTRIBUTING.md               Development and contribution guidelines
 ```
+
+The WPF host owns project file access. It and the editor exchange versioned JSON messages over the WebView2 bridge. Project files use the `.pbstudio` extension and store editable design data, not generated meshes.
+
+## 2D editor controls
+
+- Choose **Panel**, click page points, then press Enter to finish; clicking near the first point also closes the panel.
+- Choose **Cut** or **Crease** and click two page points to add a line.
+- Choose **Select** to select and drag a panel; edit its vertex coordinates in the properties panel.
+- Grid, vertex, and edge snapping can be toggled in the Layers panel. Escape cancels an in-progress drawing, and Delete removes the selected panel.
 
 ## Architecture rules
 
@@ -44,6 +67,6 @@ CONTRIBUTING.md               Development and contribution guidelines
 - Prefer small, deterministic, unit-tested changes.
 - Do not add UI or rendering dependencies to geometry or kinematics libraries.
 
-## Current scope
+## MVP target
 
 The initial MVP is the WPF desktop shell, React editor, single-hinge and V-fold mechanisms, 3D simulation, project save/load, and SVG cut-and-crease export. Closed-loop solving and automatic mechanism synthesis are intentionally deferred.

@@ -1,10 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/PopUpBookStudio.Desktop/PopUpBookStudio.Desktop.csproj" />
     <Project Path="src/PopUpBookStudio.Geometry/PopUpBookStudio.Geometry.csproj" />
     <Project Path="src/PopUpBookStudio.Kinematics/PopUpBookStudio.Kinematics.csproj" />
     <Project Path="src/PopUpBookStudio.Project/PopUpBookStudio.Project.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PopUpBookStudio.Geometry.Tests/PopUpBookStudio.Geometry.Tests.csproj" />
+    <Project Path="tests/PopUpBookStudio.Project.Tests/PopUpBookStudio.Project.Tests.csproj" />
   </Folder>
 </Solution>

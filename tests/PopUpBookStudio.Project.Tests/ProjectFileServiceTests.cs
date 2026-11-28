@@ -1,0 +1,120 @@
+using System.Text.Json.Nodes;
+using PopUpBookStudio.Project;
+
+namespace PopUpBookStudio.Project.Tests;
+
+public class ProjectFileServiceTests
+{
+    private readonly ProjectFileService _service = new();
+
+    [Fact]
+    public async Task SaveAndLoadPreservesProjectData()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "book.pbstudio");
+        var project = new PopUpBookProject
+        {
+            ProjectName = "Test Book",
+            Panels =
+            [
+                new JsonObject
+                {
+                    ["id"] = "panel-1",
+                    ["vertices"] = new JsonArray(
+                        new JsonObject { ["x"] = 0, ["y"] = 0 },
+                        new JsonObject { ["x"] = 10, ["y"] = 0 },
+                        new JsonObject { ["x"] = 10, ["y"] = 10 },
+                        new JsonObject { ["x"] = 0, ["y"] = 10 })
+                }
+            ],
+            CutLines =
+            [
+                new JsonObject
+                {
+                    ["id"] = "cut-1",
+                    ["start"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+                    ["end"] = new JsonObject { ["x"] = 10, ["y"] = 10 }
+                }
+            ],
+            CreaseLines =
+            [
+                new JsonObject
+                {
+                    ["id"] = "crease-1",
+                    ["start"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+                    ["end"] = new JsonObject { ["x"] = 10, ["y"] = 10 }
+                }
+            ]
+        };
+
+        try
+        {
+            await _service.SaveAsync(path, project);
+            var loaded = await _service.LoadAsync(path);
+
+            Assert.Equal("Test Book", loaded.ProjectName);
+            Assert.Equal(200, loaded.Page.Width);
+            Assert.Equal("panel-1", loaded.Panels[0]["id"]?.GetValue<string>());
+            Assert.Equal("cut-1", loaded.CutLines[0]["id"]?.GetValue<string>());
+            Assert.Equal("crease-1", loaded.CreaseLines[0]["id"]?.GetValue<string>());
+            Assert.Equal(PopUpBookProject.CurrentVersion, loaded.ProjectVersion);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LoadRejectsUnsupportedProjectVersion()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, """{"projectVersion":"99.0"}""");
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => _service.LoadAsync(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task SaveRejectsInvalidPageDimensions()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.pbstudio");
+        var project = new PopUpBookProject { Page = new ProjectPage { Width = 0, Height = 150 } };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => _service.SaveAsync(path, project));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task SaveRejectsSelfIntersectingPanels()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.pbstudio");
+        var project = new PopUpBookProject
+        {
+            Panels =
+            [
+                new JsonObject
+                {
+                    ["id"] = "bow-tie",
+                    ["vertices"] = new JsonArray(
+                        new JsonObject { ["x"] = 0, ["y"] = 0 },
+                        new JsonObject { ["x"] = 2, ["y"] = 2 },
+                        new JsonObject { ["x"] = 0, ["y"] = 2 },
+                        new JsonObject { ["x"] = 2, ["y"] = 0 })
+                }
+            ]
+        };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => _service.SaveAsync(path, project));
+        Assert.False(File.Exists(path));
+    }
+}

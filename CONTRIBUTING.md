@@ -11,6 +11,8 @@
 ## Before submitting a change
 
 ```bash
+npm --prefix src/PopUpBookStudio.Editor ci
+npm --prefix src/PopUpBookStudio.Editor run build
 dotnet restore PopUpBookStudio.slnx
 dotnet build PopUpBookStudio.slnx
 dotnet test PopUpBookStudio.slnx

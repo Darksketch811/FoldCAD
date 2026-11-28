@@ -4,7 +4,7 @@
 **Project Type:** Desktop CAD Application  
 **Platform:** Windows (initial release)  
 **Architecture:** WPF + WebView2 + React + Three.js + C#  
-**Status:** Planned / Initial Development  
+**Status:** In development — project foundation, geometry engine, and 2D editor implemented
 **License:** To be determined
 
 ---
@@ -113,7 +113,8 @@ The primary objective is to create a desktop paper-engineering CAD system that s
 
 | Technology | Purpose |
 |---|---|
-| System.Numerics | Vector and matrix operations |
+| Custom double-precision types | Internal point, vector, matrix, and quaternion operations |
+| System.Numerics | Interop with platform APIs where needed |
 | Custom C# geometry library | Panel and hinge calculations |
 | Quaternion mathematics | 3D rotations |
 | Custom kinematic solver | Mechanism transformations |
@@ -884,6 +885,8 @@ Use JSON for project storage.
     "height": 150
   },
   "panels": [],
+  "cutLines": [],
+  "creaseLines": [],
   "hinges": [],
   "mechanisms": [],
   "constraints": [],

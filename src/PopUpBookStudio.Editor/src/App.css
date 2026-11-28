@@ -1,0 +1,80 @@
+#root { min-height: 100vh; }
+
+.workspace { display: flex; flex-direction: column; min-height: 100vh; color: #e8eaf0; background: #17191f; }
+.topbar { height: 58px; display: flex; align-items: center; padding: 0 18px; gap: 24px; background: #20232b; border-bottom: 1px solid #30333d; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 190px; color: #fff; font-size: 15px; font-weight: 650; letter-spacing: .2px; white-space: nowrap; }
+.brand-mark { display: grid; width: 28px; height: 28px; place-items: center; color: #fff; background: #e16c48; border-radius: 7px; font-weight: 750; }
+.tools { display: flex; align-items: center; gap: 5px; flex: 1; }
+.tool, .save-button, .delete-button { font: inherit; border: 0; border-radius: 5px; cursor: pointer; }
+.tool { padding: 8px 12px; color: #a7adbc; background: transparent; font-size: 12px; }
+.tool.active { color: #f3f4f7; background: #343843; }
+.tool:disabled { opacity: .46; cursor: default; }
+.save-button { padding: 8px 13px; color: white; background: #cb6044; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.save-button:hover { background: #df7052; }
+.workarea { display: grid; grid-template-columns: 220px minmax(300px, 1fr) 250px; flex: 1; min-height: 0; }
+.sidebar { padding: 21px 16px; background: #20232b; }
+.mechanisms { border-right: 1px solid #30333d; }
+.properties { border-left: 1px solid #30333d; overflow-y: auto; }
+.section-label { color: #858b99; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+.project-card { display: flex; align-items: center; gap: 10px; margin-top: 15px; padding: 10px 8px; background: #2a2d36; border-radius: 6px; }
+.document-icon { color: #e37b59; font-size: 10px; font-weight: 800; letter-spacing: -.5px; }
+.project-card strong, .project-card span { display: block; max-width: 155px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-card strong { color: #e5e7ed; font-size: 11px; font-weight: 600; }
+.project-card span { margin-top: 4px; color: #9298a6; font-size: 10px; }
+.library-label { margin-top: 30px; }
+.layer-option { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #bdc1ca; font-size: 11px; cursor: pointer; }
+.layer-option input { margin: 0; accent-color: #db7151; }
+.layer-swatch { display: inline-block; width: 15px; height: 2px; }
+.panel-swatch { background: #bd7357; }
+.cut-swatch { background: #e15858; }
+.crease-swatch { height: 0; border-top: 2px dashed #5882d7; }
+.snap-option { line-height: 1.4; }
+.design-count { margin-top: 13px; color: #a7adbc; font-size: 11px; line-height: 1.9; }
+.canvas-area { display: flex; min-width: 0; flex-direction: column; background: #191b22; }
+.canvas-toolbar { display: flex; justify-content: space-between; gap: 10px; padding: 13px 18px; color: #858b99; font-size: 10px; font-weight: 700; letter-spacing: .8px; }
+.tool-hint { margin-left: 10px; color: #a7adbc; font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.canvas { display: grid; flex: 1; min-height: 300px; place-items: center; overflow: auto; background-color: #191b22; background-image: radial-gradient(#30333d 1px, transparent 1px); background-size: 18px 18px; }
+.page { position: relative; width: min(76%, 820px); min-width: 280px; background: #f7f5ef; box-shadow: 0 10px 35px #0e0f13aa; }
+.drawing-surface { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+.drawing-surface.tool-panel, .drawing-surface.tool-cut, .drawing-surface.tool-crease { cursor: crosshair; }
+.drawing-surface.tool-select { cursor: default; }
+.panel-shape { fill: #e6a18435; stroke: #bd7357; stroke-width: .4; vector-effect: non-scaling-stroke; cursor: move; }
+.panel-shape.selected { fill: #dc88634c; stroke: #d26442; stroke-width: 1.8; }
+.cut-line { stroke: #d84f51; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.crease-line { stroke: #4b78d2; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.drawing-preview { fill: #d26442; stroke: #d26442; stroke-width: .45; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.drawing-preview polyline { fill: none; }
+.statusbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #30333d; color: #a2a7b3; font-size: 10px; }
+.status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #60b68b; }
+.status-right { display: flex; align-items: center; gap: 10px; margin-left: auto; color: #858b99; white-space: nowrap; }
+.status-right i { height: 12px; border-left: 1px solid #414550; }
+.field-label { display: block; margin: 18px 0 7px; color: #a7adbc; font-size: 11px; }
+.properties input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; padding: 8px 9px; color: #e2e4e9; background: #292c35; border: 1px solid #3b3f4a; border-radius: 4px; font: inherit; font-size: 11px; }
+.properties input:focus { outline: 1px solid #d56b4c; border-color: #d56b4c; }
+.properties input[readonly] { color: #a7adbc; }
+.page-label { margin-top: 31px; padding-top: 20px; border-top: 1px solid #343741; }
+.selected-id { margin-top: 10px; color: #d7d9df; font: 11px ui-monospace, Consolas, monospace; }
+.vertex-table { margin-top: 15px; }
+.vertex-heading, .vertex-row { display: grid; grid-template-columns: 38px 1fr 1fr; align-items: center; gap: 6px; }
+.vertex-heading { margin-bottom: 6px; color: #858b99; font-size: 9px; letter-spacing: .3px; }
+.vertex-row { margin-top: 5px; color: #a7adbc; font-size: 10px; }
+.vertex-row input { min-width: 0; padding: 6px !important; }
+.delete-button { width: 100%; margin-top: 16px; padding: 8px 10px; color: #f19b8b; background: #522d31; font-size: 11px; }
+.delete-button:hover { background: #69363b; }
+.properties-hint { margin-top: 22px; color: #858b99; font-size: 11px; line-height: 1.7; }
+
+@media (max-width: 900px) {
+  .workarea { grid-template-columns: 175px minmax(250px, 1fr); }
+  .properties { display: none; }
+  .brand { min-width: auto; }
+}
+
+@media (max-width: 680px) {
+  .topbar { gap: 10px; padding: 0 10px; }
+  .brand { font-size: 12px; }
+  .tools { gap: 1px; }
+  .tool { padding: 7px 8px; font-size: 10px; }
+  .save-button { padding: 7px 8px; font-size: 10px; }
+  .workarea { grid-template-columns: 130px minmax(250px, 1fr); }
+  .sidebar { padding: 15px 9px; }
+}
