@@ -1,0 +1,23 @@
+# .NET
+**/bin/
+**/obj/
+*.suo
+*.user
+*.userprefs
+.vs/
+
+# Node.js
+node_modules/
+dist/
+.vite/
+coverage/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Generated project files
+*.db
+*.sqlite
