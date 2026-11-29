@@ -31,7 +31,7 @@
 .snap-option { line-height: 1.4; }
 .design-count { margin-top: 13px; color: #a7adbc; font-size: 11px; line-height: 1.9; }
 .canvas-area { display: flex; min-width: 0; flex-direction: column; background: #191b22; }
-.canvas-toolbar { display: flex; justify-content: space-between; gap: 10px; padding: 13px 18px; color: #858b99; font-size: 10px; font-weight: 700; letter-spacing: .8px; }
+.canvas-toolbar { display: flex; justify-content: space-between; gap: 10px; padding: 13px 18px; color: #858b99; font-size: 10px; font-weight: 700; letter-spacing: .8px; align-items: center; }
 .tool-hint { margin-left: 10px; color: #a7adbc; font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .canvas { display: grid; flex: 1; min-height: 300px; place-items: center; overflow: auto; background-color: #191b22; background-image: radial-gradient(#30333d 1px, transparent 1px); background-size: 18px 18px; }
 .page { position: relative; width: min(76%, 820px); min-width: 280px; background: #f7f5ef; box-shadow: 0 10px 35px #0e0f13aa; }
@@ -62,6 +62,10 @@
 .delete-button { width: 100%; margin-top: 16px; padding: 8px 10px; color: #f19b8b; background: #522d31; font-size: 11px; }
 .delete-button:hover { background: #69363b; }
 .properties-hint { margin-top: 22px; color: #858b99; font-size: 11px; line-height: 1.7; }
+.toggle-3d { margin-left: auto; padding: 7px 10px; color: #dfe2ea; background: #343843; border: 0; border-radius: 5px; font: inherit; font-size: 10px; cursor: pointer; }
+.toggle-3d:hover { background: #414552; }
+.three-viewport { width: 100%; height: 100%; min-height: 300px; }
+.three-viewport canvas { display: block; width: 100%; height: 100%; }
 
 @media (max-width: 900px) {
   .workarea { grid-template-columns: 175px minmax(250px, 1fr); }

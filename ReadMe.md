@@ -5,7 +5,7 @@
 **Platform:** Windows (initial release)  
 **Architecture:** WPF + WebView2 + React + Three.js + C#  
 **Status:** In development — foundation, geometry, and basic 2D editor started; Windows desktop testing pending
-**License:** To be determined
+**License:** MIT (see [LICENSE](LICENSE))
 
 ---
 

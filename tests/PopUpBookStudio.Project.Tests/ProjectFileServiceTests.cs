@@ -117,4 +117,47 @@ public class ProjectFileServiceTests
         await Assert.ThrowsAsync<InvalidDataException>(() => _service.SaveAsync(path, project));
         Assert.False(File.Exists(path));
     }
+
+    [Fact]
+    public async Task LoadMigratesMinimalLegacyProject()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, """{"projectName":"Legacy Book","page":{"width":210,"height":297}}""");
+
+            var loaded = await _service.LoadAsync(path);
+
+            Assert.Equal(PopUpBookProject.CurrentVersion, loaded.ProjectVersion);
+            Assert.Equal("Legacy Book", loaded.ProjectName);
+            Assert.Equal("mm", loaded.Units);
+            Assert.Empty(loaded.Panels);
+            Assert.Empty(loaded.CutLines);
+            Assert.Empty(loaded.CreaseLines);
+            Assert.Empty(loaded.Hinges);
+            Assert.Empty(loaded.Mechanisms);
+            Assert.Empty(loaded.Constraints);
+            Assert.Empty(loaded.Artwork);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task LoadRejectsJsonArrayAtRoot()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, "[]");
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => _service.LoadAsync(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

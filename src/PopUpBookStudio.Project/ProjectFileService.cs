@@ -67,13 +67,67 @@ public sealed class ProjectFileService
             bufferSize: 4096,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-        var project = await JsonSerializer.DeserializeAsync<PopUpBookProject>(
-            stream,
-            SerializerOptions,
-            cancellationToken) ?? throw new InvalidDataException("The project file is empty.");
+        var root = await JsonNode.ParseAsync(stream, cancellationToken: cancellationToken)
+            as JsonObject ?? throw new InvalidDataException("The project file must contain a JSON object.");
+
+        MigrateLegacyProject(root);
+
+        var project = root.Deserialize<PopUpBookProject>(SerializerOptions)
+            ?? throw new InvalidDataException("The project file is empty.");
 
         Validate(project);
         return project;
+    }
+
+    private static void MigrateLegacyProject(JsonObject project)
+    {
+        if (!project.TryGetPropertyValue("projectVersion", out var versionNode) ||
+            versionNode is null)
+        {
+            project["projectVersion"] = PopUpBookProject.CurrentVersion;
+        }
+
+        if (!project.TryGetPropertyValue("projectName", out var nameNode) ||
+            nameNode is null)
+        {
+            project["projectName"] = "Untitled Pop-Up Book";
+        }
+
+        if (!project.TryGetPropertyValue("units", out var unitsNode) || unitsNode is null)
+        {
+            project["units"] = "mm";
+        }
+
+        if (!project.TryGetPropertyValue("page", out var pageNode) || pageNode is not JsonObject)
+        {
+            project["page"] = new JsonObject
+            {
+                ["width"] = 200,
+                ["height"] = 150
+            };
+        }
+
+        EnsureJsonArray(project, "panels");
+        EnsureJsonArray(project, "cutLines");
+        EnsureJsonArray(project, "creaseLines");
+        EnsureJsonArray(project, "hinges");
+        EnsureJsonArray(project, "mechanisms");
+        EnsureJsonArray(project, "constraints");
+        EnsureJsonArray(project, "artwork");
+
+        if (!project.TryGetPropertyValue("materials", out var materialsNode) ||
+            materialsNode is not JsonObject)
+        {
+            project["materials"] = new JsonObject();
+        }
+    }
+
+    private static void EnsureJsonArray(JsonObject project, string propertyName)
+    {
+        if (!project.TryGetPropertyValue(propertyName, out var node) || node is not JsonArray)
+        {
+            project[propertyName] = new JsonArray();
+        }
     }
 
     public void Validate(PopUpBookProject project)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
+import ThreeViewport from './ThreeViewport'
 
 type Point = { x: number; y: number }
 type PanelData = { id: string; vertices: Point[] }
@@ -150,6 +151,7 @@ function App() {
   const [dragPreview, setDragPreview] = useState<{ panelId: string; vertices: Point[] } | null>(null)
   const [snapEnabled, setSnapEnabled] = useState(true)
   const [visibleLayers, setVisibleLayers] = useState({ panels: true, cuts: true, creases: true })
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
   const dragState = useRef<DragState | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
 
@@ -386,54 +388,65 @@ function App() {
 
         <section className="canvas-area" aria-label="Design canvas">
           <div className="canvas-toolbar">
-            <span>2D EDITOR <span className="tool-hint">{tool === 'panel' ? 'Click points, then press Enter to finish' : tool === 'cut' || tool === 'crease' ? 'Click two points to draw a line' : 'Select and drag panels to move them'}</span></span>
+            <span>{viewMode === '2d' ? '2D EDITOR' : '3D VIEWPORT'} <span className="tool-hint">{viewMode === '3d' ? 'Drag to orbit · Scroll to zoom' : tool === 'panel' ? 'Click points, then press Enter to finish' : tool === 'cut' || tool === 'crease' ? 'Click two points to draw a line' : 'Select and drag panels to move them'}</span></span>
             <span>{project.page.width} x {project.page.height} {project.units}</span>
+            <button className="toggle-3d" type="button" onClick={() => setViewMode((prev) => prev === '2d' ? '3d' : '2d')}>{viewMode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}</button>
           </div>
           <div className="canvas">
             <div className="page" style={{ aspectRatio: `${project.page.width} / ${project.page.height}` }}>
-              <svg
-                ref={svgRef}
-                className={`drawing-surface tool-${tool}`}
-                viewBox={`0 0 ${project.page.width} ${project.page.height}`}
-                role="img"
-                aria-label="Pop-up book design page"
-                tabIndex={0}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerCancel}
-              >
-                <defs>
-                  <pattern id="paper-grid" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse">
-                    <path d={`M ${gridSize} 0 L 0 0 0 ${gridSize}`} fill="none" stroke="#ddd9d0" strokeWidth="0.12" />
-                  </pattern>
-                </defs>
-                <rect width={project.page.width} height={project.page.height} fill="#f7f5ef" />
-                <rect width={project.page.width} height={project.page.height} fill="url(#paper-grid)" />
-                {visibleLayers.panels && panelsToRender.map((panel) => (
-                  <polygon
-                    key={panel.id}
-                    data-panel-id={panel.id}
-                    points={panel.vertices.map((vertex) => `${vertex.x},${vertex.y}`).join(' ')}
-                    className={`panel-shape ${selectedPanelId === panel.id ? 'selected' : ''}`}
-                  />
-                ))}
-                {visibleLayers.cuts && project.cutLines.map((line) => (
-                  <line key={line.id} x1={line.start.x} y1={line.start.y} x2={line.end.x} y2={line.end.y} className="cut-line" />
-                ))}
-                {visibleLayers.creases && project.creaseLines.map((line) => (
-                  <line key={line.id} x1={line.start.x} y1={line.start.y} x2={line.end.x} y2={line.end.y} className="crease-line" />
-                ))}
-                {draftVertices.length > 0 && (
-                  <g className="drawing-preview">
-                    <polyline points={draftVertices.map((point) => `${point.x},${point.y}`).join(' ')} />
-                    {draftVertices.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="1.1" />)}
-                  </g>
-                )}
-                {draftLineStart && (
-                  <circle className="drawing-preview" cx={draftLineStart.x} cy={draftLineStart.y} r="1.4" />
-                )}
-              </svg>
+              {viewMode === '3d' ? (
+                <ThreeViewport
+                  width={project.page.width}
+                  height={project.page.height}
+                  panels={panelsToRender}
+                  selectedPanelId={selectedPanelId}
+                  onSelectPanel={setSelectedPanelId}
+                />
+              ) : (
+                <svg
+                  ref={svgRef}
+                  className={`drawing-surface tool-${tool}`}
+                  viewBox={`0 0 ${project.page.width} ${project.page.height}`}
+                  role="img"
+                  aria-label="Pop-up book design page"
+                  tabIndex={0}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerCancel}
+                >
+                  <defs>
+                    <pattern id="paper-grid" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse">
+                      <path d={`M ${gridSize} 0 L 0 0 0 ${gridSize}`} fill="none" stroke="#ddd9d0" strokeWidth="0.12" />
+                    </pattern>
+                  </defs>
+                  <rect width={project.page.width} height={project.page.height} fill="#f7f5ef" />
+                  <rect width={project.page.width} height={project.page.height} fill="url(#paper-grid)" />
+                  {visibleLayers.panels && panelsToRender.map((panel) => (
+                    <polygon
+                      key={panel.id}
+                      data-panel-id={panel.id}
+                      points={panel.vertices.map((vertex) => `${vertex.x},${vertex.y}`).join(' ')}
+                      className={`panel-shape ${selectedPanelId === panel.id ? 'selected' : ''}`}
+                    />
+                  ))}
+                  {visibleLayers.cuts && project.cutLines.map((line) => (
+                    <line key={line.id} x1={line.start.x} y1={line.start.y} x2={line.end.x} y2={line.end.y} className="cut-line" />
+                  ))}
+                  {visibleLayers.creases && project.creaseLines.map((line) => (
+                    <line key={line.id} x1={line.start.x} y1={line.start.y} x2={line.end.x} y2={line.end.y} className="crease-line" />
+                  ))}
+                  {draftVertices.length > 0 && (
+                    <g className="drawing-preview">
+                      <polyline points={draftVertices.map((point) => `${point.x},${point.y}`).join(' ')} />
+                      {draftVertices.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="1.1" />)}
+                    </g>
+                  )}
+                  {draftLineStart && (
+                    <circle className="drawing-preview" cx={draftLineStart.x} cy={draftLineStart.y} r="1.4" />
+                  )}
+                </svg>
+              )}
             </div>
           </div>
           <footer className="statusbar"><span className="status-dot" />{status}<span className="status-right">Units: mm <i /> Zoom: 100%</span></footer>
