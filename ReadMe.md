@@ -4,7 +4,7 @@
 **Project Type:** Desktop CAD Application  
 **Platform:** Windows (initial release)  
 **Architecture:** WPF + WebView2 + React + Three.js + C#  
-**Status:** In development — project foundation, geometry engine, and 2D editor implemented
+**Status:** In development — foundation, geometry, and basic 2D editor started; Windows desktop testing pending
 **License:** To be determined
 
 ---
@@ -955,6 +955,16 @@ The desktop application should own file access and project persistence.
 ---
 
 ## 19. Development Roadmap
+
+### Current priorities
+
+1. **Validate and improve the existing 2D editor in a browser.** Test panel drawing, snapping, selection, editing, and cut/crease lines; fix issues and add focused tests.
+2. **Harden the foundation and geometry.** Expand validation and tests, and address project persistence, autosave, recovery, and migration requirements.
+3. **Build the 3D viewport (Phase 4).** Render panels, add camera controls and selection, then support hinge visualization and transformation updates.
+4. **Implement folding and mechanisms (Phases 5–6).** Start with a single hinge and forward kinematics, then V-fold and parallel-fold mechanisms.
+5. **Add manufacturing export (Phase 7)** and pursue advanced features (Phase 8) after the MVP is validated.
+
+Windows desktop and WebView2 runtime testing is pending until a Windows environment is available. The editor can be developed and previewed in a browser on Linux or macOS, but its desktop-owned project save/load is not available in that preview. The Windows-first desktop architecture remains unchanged.
 
 ### Phase 1 — Project Foundation
 

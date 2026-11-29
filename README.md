@@ -34,6 +34,15 @@ On Windows, run the desktop app with:
 dotnet run --project src/PopUpBookStudio.Desktop
 ```
 
+For a browser preview on Linux or macOS, run:
+
+```bash
+npm --prefix src/PopUpBookStudio.Editor ci
+npm --prefix src/PopUpBookStudio.Editor run dev
+```
+
+Open the URL printed by Vite. Project save/load is only available in the Windows desktop host.
+
 ## Repository layout
 
 ```text
@@ -70,3 +79,12 @@ The WPF host owns project file access. It and the editor exchange versioned JSON
 ## MVP target
 
 The initial MVP is the WPF desktop shell, React editor, single-hinge and V-fold mechanisms, 3D simulation, project save/load, and SVG cut-and-crease export. Closed-loop solving and automatic mechanism synthesis are intentionally deferred.
+
+## Next priorities
+
+1. Test and improve the existing 2D editor in a browser.
+2. Harden geometry and project persistence, including tests and recovery.
+3. Build the 3D viewport, then implement folding and mechanisms.
+4. Add manufacturing export.
+
+Windows desktop testing remains pending. See [the detailed roadmap](ReadMe.md#19-development-roadmap) for the full priorities and subsequent phases.
