@@ -35,7 +35,7 @@ type EditorMessage =
   | { version: 1; type: 'EDITOR_READY'; payload: Record<string, never> }
 
 type DesktopMessage =
-  | { version: 1; type: 'LOAD_PROJECT'; payload: Project }
+  | { version: 1; type: 'LOAD_PROJECT'; payload: Project; isDirty?: boolean }
   | { version: 1; type: 'PROJECT_SAVED'; payload: { projectName: string } }
 
 type WebViewBridge = {
@@ -149,7 +149,7 @@ function App() {
         creaseLines: loadedProject.creaseLines ?? [],
       })
       setSelectedPanelId(null)
-      setStatus('All changes saved')
+      setStatus(event.data.isDirty ? 'Unsaved changes' : 'All changes saved')
     }
 
     bridge.addEventListener('message', handleMessage)

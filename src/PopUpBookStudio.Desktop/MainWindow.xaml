@@ -6,7 +6,7 @@
         PreviewKeyDown="MainWindow_PreviewKeyDown" Closing="MainWindow_Closing">
     <DockPanel>
         <Menu DockPanel.Dock="Top">
-            <MenuItem Header="_File">
+            <MenuItem x:Name="FileMenu" Header="_File" IsEnabled="False">
                 <MenuItem Header="_New" Click="NewProject_Click" />
                 <MenuItem Header="_Open..." Click="OpenProject_Click" />
                 <Separator />

@@ -65,6 +65,12 @@ CONTRIBUTING.md               Development and contribution guidelines
 The WPF host owns project file access. It and the editor exchange versioned JSON messages over the WebView2 bridge. Project files use the `.pbstudio` extension and store editable design data, not generated meshes.
 Missing legacy project fields receive defaults on load; malformed page, materials, or collection fields are rejected rather than discarded.
 
+On Windows, unsaved changes are written to a separate recovery copy every 30 seconds in
+`%LOCALAPPDATA%\PopUpBookStudio\Recovery`. After an unexpected closure, the app offers to
+restore the copy as an unsaved project; use Save As to keep it. Declined copies remain
+available for a later launch. Saving, discarding changes, or closing normally removes the
+current session's copy. Changes since the last recovery write may be lost.
+
 ## 2D editor controls
 
 - Choose **Panel**, click page points, then press Enter to finish; clicking near the first point also closes the panel.

@@ -108,3 +108,46 @@ test('rejects invalid polygons and Escape cancels the draft', async ({ page }) =
   await page.keyboard.press('Escape')
   await expect(page.locator('.drawing-preview')).toHaveCount(0)
 })
+
+test('marks a recovered project as unsaved', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'chrome', {
+      configurable: true,
+      value: {
+        webview: {
+          postMessage: () => {},
+          addEventListener: (_type: string, listener: EventListener) =>
+            window.addEventListener('desktop-message', listener),
+          removeEventListener: (_type: string, listener: EventListener) =>
+            window.removeEventListener('desktop-message', listener),
+        },
+      },
+    })
+  })
+  await page.reload()
+  await page.evaluate(() => {
+    window.dispatchEvent(new MessageEvent('desktop-message', {
+      data: {
+        version: 1,
+        type: 'LOAD_PROJECT',
+        isDirty: true,
+        payload: {
+          projectVersion: '1.0',
+          projectName: 'Recovered project',
+          units: 'mm',
+          page: { width: 200, height: 150 },
+          panels: [],
+          cutLines: [],
+          creaseLines: [],
+          hinges: [],
+          mechanisms: [],
+          constraints: [],
+          artwork: [],
+          materials: {},
+        },
+      },
+    }))
+  })
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Recovered project')
+  await expect(page.getByText('Unsaved changes')).toBeVisible()
+})
