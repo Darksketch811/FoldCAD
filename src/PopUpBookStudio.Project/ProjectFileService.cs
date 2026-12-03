@@ -81,30 +81,32 @@ public sealed class ProjectFileService
 
     private static void MigrateLegacyProject(JsonObject project)
     {
-        if (!project.TryGetPropertyValue("projectVersion", out var versionNode) ||
-            versionNode is null)
+        if (!project.ContainsKey("projectVersion"))
         {
             project["projectVersion"] = PopUpBookProject.CurrentVersion;
         }
 
-        if (!project.TryGetPropertyValue("projectName", out var nameNode) ||
-            nameNode is null)
+        if (!project.ContainsKey("projectName"))
         {
             project["projectName"] = "Untitled Pop-Up Book";
         }
 
-        if (!project.TryGetPropertyValue("units", out var unitsNode) || unitsNode is null)
+        if (!project.ContainsKey("units"))
         {
             project["units"] = "mm";
         }
 
-        if (!project.TryGetPropertyValue("page", out var pageNode) || pageNode is not JsonObject)
+        if (!project.TryGetPropertyValue("page", out var pageNode))
         {
             project["page"] = new JsonObject
             {
                 ["width"] = 200,
                 ["height"] = 150
             };
+        }
+        else if (pageNode is not JsonObject)
+        {
+            throw new InvalidDataException("The project page must be a JSON object.");
         }
 
         EnsureJsonArray(project, "panels");
@@ -115,18 +117,25 @@ public sealed class ProjectFileService
         EnsureJsonArray(project, "constraints");
         EnsureJsonArray(project, "artwork");
 
-        if (!project.TryGetPropertyValue("materials", out var materialsNode) ||
-            materialsNode is not JsonObject)
+        if (!project.TryGetPropertyValue("materials", out var materialsNode))
         {
             project["materials"] = new JsonObject();
+        }
+        else if (materialsNode is not JsonObject)
+        {
+            throw new InvalidDataException("The project materials must be a JSON object.");
         }
     }
 
     private static void EnsureJsonArray(JsonObject project, string propertyName)
     {
-        if (!project.TryGetPropertyValue(propertyName, out var node) || node is not JsonArray)
+        if (!project.TryGetPropertyValue(propertyName, out var node))
         {
             project[propertyName] = new JsonArray();
+        }
+        else if (node is not JsonArray)
+        {
+            throw new InvalidDataException($"The project {propertyName} must be a JSON array.");
         }
     }
 

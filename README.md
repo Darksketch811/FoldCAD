@@ -63,6 +63,7 @@ CONTRIBUTING.md               Development and contribution guidelines
 ```
 
 The WPF host owns project file access. It and the editor exchange versioned JSON messages over the WebView2 bridge. Project files use the `.pbstudio` extension and store editable design data, not generated meshes.
+Missing legacy project fields receive defaults on load; malformed page, materials, or collection fields are rejected rather than discarded.
 
 ## 2D editor controls
 
