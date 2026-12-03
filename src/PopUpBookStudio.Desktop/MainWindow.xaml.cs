@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
+using PopUpBookStudio.Kinematics;
 using PopUpBookStudio.Project;
 
 namespace PopUpBookStudio.Desktop;
@@ -275,6 +276,9 @@ public partial class MainWindow : Window
                     _revision++;
                     StatusText.Text = $"Unsaved changes - {_project.ProjectName}";
                     break;
+                case "SOLVE_SINGLE_HINGE":
+                    SolveSingleHinge(root);
+                    break;
                 default:
                     StatusText.Text = $"Ignored unknown editor message '{typeElement.GetString()}'.";
                     break;
@@ -291,6 +295,41 @@ public partial class MainWindow : Window
         catch (InvalidDataException exception)
         {
             StatusText.Text = $"Ignored an invalid project update: {exception.Message}";
+        }
+    }
+
+    private void SolveSingleHinge(JsonElement message)
+    {
+        if (!message.TryGetProperty("payload", out var payload) ||
+            payload.ValueKind != JsonValueKind.Object ||
+            !payload.TryGetProperty("requestId", out var requestIdElement) ||
+            !requestIdElement.TryGetInt64(out var requestId) ||
+            requestId < 1)
+        {
+            StatusText.Text = "Ignored an invalid simulation request.";
+            return;
+        }
+
+        try
+        {
+            var request = payload.Deserialize<SingleHingeRequest>(EditorJsonOptions)
+                ?? throw new JsonException("The simulation request is empty.");
+            var transforms = SingleHingeSimulation.Solve(request);
+            var matrices = transforms.ToDictionary(
+                item => item.Key,
+                item => new[]
+                {
+                    item.Value.M11, item.Value.M12, item.Value.M13, item.Value.M14,
+                    item.Value.M21, item.Value.M22, item.Value.M23, item.Value.M24,
+                    item.Value.M31, item.Value.M32, item.Value.M33, item.Value.M34,
+                    item.Value.M41, item.Value.M42, item.Value.M43, item.Value.M44
+                },
+                StringComparer.Ordinal);
+            SendToEditor("SINGLE_HINGE_SOLVED", new { requestId, transforms = matrices });
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
+        {
+            SendToEditor("SINGLE_HINGE_FAILED", new { requestId, error = exception.Message });
         }
     }
 

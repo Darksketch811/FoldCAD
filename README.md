@@ -78,6 +78,10 @@ current session's copy. Changes since the last recovery write may be lost.
 - Choose **Select** to select and drag a panel; edit its vertex coordinates in the properties panel, then press Enter or leave the field to apply. Invalid edits are rejected.
 - Grid, vertex, and edge snapping can be toggled in the Layers panel. Escape cancels an in-progress drawing, and Delete removes the selected panel.
 
+## Single-hinge preview
+
+In the Windows desktop app, switch to 3D, choose a fixed panel and a folding panel that share exactly one complete edge, then adjust the fold-angle slider. The preview uses the desktop kinematics solver and does not change or save the project. Arbitrary hinge creation, animation, and browser-preview simulation are not yet available.
+
 ## Architecture rules
 
 - Keep geometry and kinematics independent of WPF and React.
