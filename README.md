@@ -23,6 +23,9 @@ Build the embedded editor first, then build and test the .NET solution:
 ```bash
 npm --prefix src/PopUpBookStudio.Editor ci
 npm --prefix src/PopUpBookStudio.Editor run build
+npm --prefix src/PopUpBookStudio.Editor test
+npx --prefix src/PopUpBookStudio.Editor playwright install chromium
+npm --prefix src/PopUpBookStudio.Editor run test:e2e
 dotnet restore PopUpBookStudio.slnx
 dotnet build PopUpBookStudio.slnx
 dotnet test PopUpBookStudio.slnx

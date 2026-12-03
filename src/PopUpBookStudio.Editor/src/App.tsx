@@ -201,7 +201,11 @@ function App() {
     if (panelId) {
       const panel = project.panels.find((item) => item.id === panelId)
       if (panel) {
-        dragState.current = { panelId, start: point, vertices: panel.vertices }
+        dragState.current = {
+          panelId,
+          start: snapPoint(pointerToPage(event), project, snapEnabled, panelId),
+          vertices: panel.vertices,
+        }
         event.currentTarget.setPointerCapture(event.pointerId)
       }
     }
