@@ -4,8 +4,7 @@ import ThreeViewport from './ThreeViewport'
 import {
   distance,
   gridSize,
-  hasSelfIntersections,
-  polygonArea,
+  isValidPanel,
   snapPoint,
   snapDistance,
   type Point,
@@ -68,6 +67,29 @@ const initialProject: Project = {
   materials: {},
 }
 
+function CoordinateInput({ label, value, onCommit }: {
+  label: string
+  value: number
+  onCommit: (value: string) => boolean
+}) {
+  const [draft, setDraft] = useState(String(value))
+
+  return (
+    <input
+      aria-label={label}
+      type="number"
+      step="0.1"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (!onCommit(draft)) setDraft(String(value))
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+      }}
+    />
+  )
+}
 
 function App() {
   const [project, setProject] = useState(initialProject)
@@ -96,7 +118,7 @@ function App() {
   }, [])
 
   const finishPanel = useCallback(() => {
-    if (draftVertices.length < 3 || polygonArea(draftVertices) < 0.01 || hasSelfIntersections(draftVertices)) {
+    if (!isValidPanel(draftVertices)) {
       setStatus('A panel must have at least three points and a valid, non-zero area')
       return
     }
@@ -251,20 +273,28 @@ function App() {
   }
 
   const updatePanelVertex = (index: number, axis: keyof Point, value: string) => {
-    if (!selectedPanel) return
+    if (!selectedPanel) return false
     const coordinate = Number(value)
-    if (!Number.isFinite(coordinate)) return
+    if (value.trim() === '' || !Number.isFinite(coordinate)) {
+      setStatus('Enter a finite coordinate')
+      return false
+    }
+
+    const vertices = selectedPanel.vertices.map((vertex, vertexIndex) =>
+      vertexIndex === index ? { ...vertex, [axis]: coordinate } : vertex)
+    if (!isValidPanel(vertices)) {
+      setStatus('A panel must have at least three points and a valid, non-zero area')
+      return false
+    }
+    if (coordinate === selectedPanel.vertices[index][axis]) return true
 
     publishProject({
       ...project,
       panels: project.panels.map((panel) => panel.id === selectedPanel.id
-        ? {
-          ...panel,
-          vertices: panel.vertices.map((vertex, vertexIndex) =>
-            vertexIndex === index ? { ...vertex, [axis]: coordinate } : vertex),
-        }
+        ? { ...panel, vertices }
         : panel),
     })
+    return true
   }
 
   const setActiveTool = (nextTool: Tool) => {
@@ -397,8 +427,8 @@ function App() {
                 {selectedPanel.vertices.map((vertex, index) => (
                   <div className="vertex-row" key={`${selectedPanel.id}-${index}`}>
                     <span>{index + 1}</span>
-                    <input aria-label={`Vertex ${index + 1} X coordinate`} type="number" step="0.1" value={vertex.x} onChange={(event) => updatePanelVertex(index, 'x', event.target.value)} />
-                    <input aria-label={`Vertex ${index + 1} Y coordinate`} type="number" step="0.1" value={vertex.y} onChange={(event) => updatePanelVertex(index, 'y', event.target.value)} />
+                    <CoordinateInput key={`x-${vertex.x}`} label={`Vertex ${index + 1} X coordinate`} value={vertex.x} onCommit={(value) => updatePanelVertex(index, 'x', value)} />
+                    <CoordinateInput key={`y-${vertex.y}`} label={`Vertex ${index + 1} Y coordinate`} value={vertex.y} onCommit={(value) => updatePanelVertex(index, 'y', value)} />
                   </div>
                 ))}
               </div>

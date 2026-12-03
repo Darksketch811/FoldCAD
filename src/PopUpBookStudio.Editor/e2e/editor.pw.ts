@@ -34,6 +34,7 @@ test('draws, selects, edits and drags a panel without moving it on selection', a
   await expect(polygon).toHaveAttribute('points', '40,30 90,30 90,60 40,60')
 
   await page.getByRole('spinbutton', { name: 'Vertex 1 X coordinate' }).fill('35')
+  await page.getByRole('spinbutton', { name: 'Vertex 1 X coordinate' }).press('Enter')
   await expect(polygon).toHaveAttribute('points', '35,30 90,30 90,60 40,60')
 
   const start = await pagePoint(page, 65, 45)
@@ -45,6 +46,35 @@ test('draws, selects, edits and drags a panel without moving it on selection', a
   await expect(polygon).toHaveAttribute('points', '45,40 100,40 100,70 50,70')
   await page.keyboard.press('Delete')
   await expect(polygon).toHaveCount(0)
+})
+
+test('rejects empty or invalid vertex edits without changing the panel', async ({ page }) => {
+  await drawPanel(page)
+  const polygon = page.locator('.panel-shape')
+  const coordinate = page.getByRole('spinbutton', { name: 'Vertex 1 X coordinate' })
+
+  await coordinate.fill('')
+  await coordinate.press('Enter')
+  await expect(page.getByText('Enter a finite coordinate')).toBeVisible()
+  await expect(coordinate).toHaveValue('40')
+  await expect(polygon).toHaveAttribute('points', '40,30 90,30 90,60 40,60')
+
+  await coordinate.fill('90')
+  await coordinate.press('Enter')
+  await expect(page.getByText('A panel must have at least three points and a valid, non-zero area')).toBeVisible()
+  await expect(coordinate).toHaveValue('40')
+  await expect(polygon).toHaveAttribute('points', '40,30 90,30 90,60 40,60')
+
+  const secondY = page.getByRole('spinbutton', { name: 'Vertex 2 Y coordinate' })
+  await secondY.fill('80')
+  await secondY.press('Enter')
+  await expect(secondY).toHaveValue('30')
+  await expect(polygon).toHaveAttribute('points', '40,30 90,30 90,60 40,60')
+
+  await coordinate.fill('-10.5')
+  await expect(polygon).toHaveAttribute('points', '40,30 90,30 90,60 40,60')
+  await coordinate.press('Enter')
+  await expect(polygon).toHaveAttribute('points', '-10.5,30 90,30 90,60 40,60')
 })
 
 test('snaps line endpoints and toggles cut and crease layers', async ({ page }) => {

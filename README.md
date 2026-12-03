@@ -68,7 +68,7 @@ The WPF host owns project file access. It and the editor exchange versioned JSON
 
 - Choose **Panel**, click page points, then press Enter to finish; clicking near the first point also closes the panel.
 - Choose **Cut** or **Crease** and click two page points to add a line.
-- Choose **Select** to select and drag a panel; edit its vertex coordinates in the properties panel.
+- Choose **Select** to select and drag a panel; edit its vertex coordinates in the properties panel, then press Enter or leave the field to apply. Invalid edits are rejected.
 - Grid, vertex, and edge snapping can be toggled in the Layers panel. Escape cancels an in-progress drawing, and Delete removes the selected panel.
 
 ## Architecture rules

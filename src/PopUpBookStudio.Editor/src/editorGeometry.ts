@@ -125,3 +125,12 @@ export function hasSelfIntersections(vertices: Point[]) {
   }
   return false
 }
+
+export function isValidPanel(vertices: Point[]) {
+  return vertices.length >= 3 &&
+    vertices.every((point, index) =>
+      Number.isFinite(point.x) && Number.isFinite(point.y) &&
+      distance(point, vertices[(index + 1) % vertices.length]) > 1e-9) &&
+    polygonArea(vertices) >= 0.01 &&
+    !hasSelfIntersections(vertices)
+}
