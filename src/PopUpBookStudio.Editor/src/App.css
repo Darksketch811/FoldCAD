@@ -49,7 +49,8 @@
 .status-right { display: flex; align-items: center; gap: 10px; margin-left: auto; color: #858b99; white-space: nowrap; }
 .status-right i { height: 12px; border-left: 1px solid #414550; }
 .field-label { display: block; margin: 18px 0 7px; color: #a7adbc; font-size: 11px; }
-.properties input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; padding: 8px 9px; color: #e2e4e9; background: #292c35; border: 1px solid #3b3f4a; border-radius: 4px; font: inherit; font-size: 11px; }
+.properties input:not([type="checkbox"]):not([type="range"]), .properties select { box-sizing: border-box; width: 100%; padding: 8px 9px; color: #e2e4e9; background: #292c35; border: 1px solid #3b3f4a; border-radius: 4px; font: inherit; font-size: 11px; }
+.fold-controls input[type="range"] { width: 100%; accent-color: #db7151; }
 .properties input:focus { outline: 1px solid #d56b4c; border-color: #d56b4c; }
 .properties input[readonly] { color: #a7adbc; }
 .page-label { margin-top: 31px; padding-top: 20px; border-top: 1px solid #343741; }

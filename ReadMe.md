@@ -1025,8 +1025,8 @@ Duration: 5–8 weeks
 
 - Implement mechanism graph for tree-shaped mechanisms (implemented)
 - Implement deterministic forward kinematics (implemented)
-- Implement hinge constraints
-- Implement fold-angle controls
+- Implement hinge constraints (single shared-edge preview started)
+- Implement fold-angle controls (single-hinge preview started)
 - Implement mechanism validation
 - Implement animation
 

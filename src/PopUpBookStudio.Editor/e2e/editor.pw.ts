@@ -151,3 +151,88 @@ test('marks a recovered project as unsaved', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Recovered project')
   await expect(page.getByText('Unsaved changes')).toBeVisible()
 })
+
+test('requests a transient fold preview and ignores stale solver replies', async ({ page }) => {
+  await page.addInitScript(() => {
+    const messages: { type: string; payload: Record<string, unknown> }[] = []
+    Object.defineProperty(window, '__editorMessages', { value: messages })
+    Object.defineProperty(window, 'chrome', {
+      configurable: true,
+      value: {
+        webview: {
+          postMessage: (message: { type: string; payload: Record<string, unknown> }) => messages.push(message),
+          addEventListener: (_type: string, listener: EventListener) =>
+            window.addEventListener('desktop-message', listener),
+          removeEventListener: (_type: string, listener: EventListener) =>
+            window.removeEventListener('desktop-message', listener),
+        },
+      },
+    })
+  })
+  await page.reload()
+  await page.evaluate(() => {
+    window.dispatchEvent(new MessageEvent('desktop-message', {
+      data: {
+        version: 1,
+        type: 'LOAD_PROJECT',
+        payload: {
+          projectVersion: '1.0',
+          projectName: 'Fold test',
+          units: 'mm',
+          page: { width: 200, height: 150 },
+          panels: [
+            { id: 'fixed', vertices: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }, { x: 0, y: 50 }] },
+            { id: 'folding', vertices: [{ x: 50, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 50, y: 50 }] },
+            { id: 'separate', vertices: [{ x: 110, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 50 }, { x: 110, y: 50 }] },
+          ],
+          cutLines: [], creaseLines: [], hinges: [], mechanisms: [], constraints: [], artwork: [], materials: {},
+        },
+      },
+    }))
+  })
+  await page.getByRole('button', { name: 'Switch to 3D' }).click()
+  await page.getByLabel('Fixed panel').selectOption('fixed')
+  await page.getByLabel('Folding panel').selectOption('separate')
+  await expect(page.getByText('Panels must share exactly one complete edge.')).toBeVisible()
+  await page.getByLabel('Folding panel').selectOption('folding')
+  await page.getByLabel(/Fold angle/).fill('90')
+
+  await expect.poll(() => page.evaluate(() => {
+    const messages = (window as Window & { __editorMessages: { type: string; payload: Record<string, unknown> }[] }).__editorMessages
+    return messages.filter((message) => message.type === 'SOLVE_SINGLE_HINGE').map((message) => message.payload)
+  })).toHaveLength(2)
+  const payloads = await page.evaluate(() => {
+    const messages = (window as Window & { __editorMessages: { type: string; payload: Record<string, unknown> }[] }).__editorMessages
+    return messages.filter((message) => message.type === 'SOLVE_SINGLE_HINGE').map((message) => message.payload)
+  })
+  expect(payloads[1]).toMatchObject({
+    angleDegrees: 90,
+    parentPanel: { id: 'fixed' },
+    childPanel: { id: 'folding' },
+    start: { x: 50, y: 0 },
+    end: { x: 50, y: 50 },
+  })
+
+  await page.evaluate((requestId) => {
+    window.dispatchEvent(new MessageEvent('desktop-message', {
+      data: { version: 1, type: 'SINGLE_HINGE_FAILED', payload: { requestId, error: 'Old error' } },
+    }))
+  }, payloads[0].requestId)
+  await expect(page.getByText('Old error')).toHaveCount(0)
+  await page.evaluate((requestId) => {
+    const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    window.dispatchEvent(new MessageEvent('desktop-message', {
+      data: {
+        version: 1,
+        type: 'SINGLE_HINGE_SOLVED',
+        payload: { requestId, transforms: { fixed: identity, folding: identity } },
+      },
+    }))
+  }, payloads[1].requestId)
+  await expect(page.getByText('Preview only; the project is unchanged.')).toBeVisible()
+  const updates = await page.evaluate(() => {
+    const messages = (window as Window & { __editorMessages: { type: string }[] }).__editorMessages
+    return messages.filter((message) => message.type === 'PROJECT_UPDATED').length
+  })
+  expect(updates).toBe(0)
+})
