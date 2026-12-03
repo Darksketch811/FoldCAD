@@ -94,7 +94,7 @@ The initial MVP is the WPF desktop shell, React editor, single-hinge and V-fold 
 
 1. Test and improve the existing 2D editor in a browser.
 2. Harden geometry and project persistence, including tests and recovery.
-3. Build the 3D viewport, then implement folding and mechanisms.
+3. Build the 3D viewport, then extend the tree-based mechanism graph and deterministic forward kinematics with fold controls, animation, and V-fold/parallel-fold support.
 4. Add manufacturing export.
 
 Windows desktop testing remains pending. See [the detailed roadmap](ReadMe.md#19-development-roadmap) for the full priorities and subsequent phases.

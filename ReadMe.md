@@ -961,7 +961,7 @@ The desktop application should own file access and project persistence.
 1. **Validate and improve the existing 2D editor in a browser.** Test panel drawing, snapping, selection, editing, and cut/crease lines; fix issues and add focused tests.
 2. **Harden the foundation and geometry.** Expand validation and tests, and verify project persistence, autosave, recovery, and migration requirements.
 3. **Build the 3D viewport (Phase 4).** Render panels, add camera controls and selection, then support hinge visualization and transformation updates.
-4. **Implement folding and mechanisms (Phases 5–6).** Start with a single hinge and forward kinematics, then V-fold and parallel-fold mechanisms.
+4. **Implement folding and mechanisms (Phases 5–6).** Build on the tree-based mechanism graph and deterministic forward kinematics; add fold controls and animation, then V-fold and parallel-fold mechanisms.
 5. **Add manufacturing export (Phase 7)** and pursue advanced features (Phase 8) after the MVP is validated.
 
 Windows desktop, WebView2, and autosave/recovery runtime testing is pending until a Windows environment is available. The editor can be developed and previewed in a browser on Linux or macOS, but its desktop-owned project save/load is not available in that preview. The Windows-first desktop architecture remains unchanged.
@@ -1023,8 +1023,8 @@ Deliverable: Interactive 3D viewport.
 
 Duration: 5–8 weeks
 
-- Implement mechanism graph
-- Implement forward kinematics
+- Implement mechanism graph for tree-shaped mechanisms (implemented)
+- Implement deterministic forward kinematics (implemented)
 - Implement hinge constraints
 - Implement fold-angle controls
 - Implement mechanism validation
