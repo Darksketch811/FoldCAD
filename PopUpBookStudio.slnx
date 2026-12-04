@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PopUpBookStudio.Geometry.Tests/PopUpBookStudio.Geometry.Tests.csproj" />
+    <Project Path="tests/PopUpBookStudio.Kinematics.Tests/PopUpBookStudio.Kinematics.Tests.csproj" />
     <Project Path="tests/PopUpBookStudio.Project.Tests/PopUpBookStudio.Project.Tests.csproj" />
   </Folder>
 </Solution>

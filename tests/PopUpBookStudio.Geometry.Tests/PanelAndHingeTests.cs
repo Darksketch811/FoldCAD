@@ -66,6 +66,34 @@ public class PanelAndHingeTests
     }
 
     [Fact]
+    public void HingeFoldTypeControlsRotationDirection()
+    {
+        var valleyHinge = new Hinge
+        {
+            Id = "valley",
+            PanelAId = "left",
+            PanelBId = "right",
+            StartPoint = new Point3D(1, 0, 0),
+            EndPoint = new Point3D(1, 1, 0),
+            FoldType = FoldType.Valley,
+            MinimumFoldAngleDegrees = -180,
+            MaximumFoldAngleDegrees = 180
+        };
+        var mountainHinge = valleyHinge with
+        {
+            Id = "mountain",
+            FoldType = FoldType.Mountain
+        };
+
+        AssertPointNearlyEqual(
+            new Point3D(2, 0, 0),
+            valleyHinge.CreateRotationTransform(90).TransformPoint(new Point3D(1, 0, 1)));
+        AssertPointNearlyEqual(
+            new Point3D(0, 0, 0),
+            mountainHinge.CreateRotationTransform(90).TransformPoint(new Point3D(1, 0, 1)));
+    }
+
+    [Fact]
     public void HingeRejectsUnsharedAxisAndMissingPanelReferences()
     {
         var firstPanel = CreatePanel("left", 0, 1, "hinge-1");
@@ -83,6 +111,35 @@ public class PanelAndHingeTests
 
         Assert.Contains(issues, issue => issue.Code == "hinge.panel.missing");
         Assert.Contains(issues, issue => issue.Code == "hinge.axis.not_shared");
+    }
+
+    [Fact]
+    public void HingeRejectsNonCollinearManufacturingCrease()
+    {
+        var firstPanel = CreatePanel("left", 0, 1, "hinge-1");
+        var secondPanel = CreatePanel("right", 1, 2, "hinge-1");
+        var panels = new Dictionary<string, Panel>
+        {
+            [firstPanel.Id] = firstPanel,
+            [secondPanel.Id] = secondPanel
+        };
+        var hinge = new Hinge
+        {
+            Id = "hinge-1",
+            PanelAId = firstPanel.Id,
+            PanelBId = secondPanel.Id,
+            StartPoint = new Point3D(1, 0, 0),
+            EndPoint = new Point3D(1, 1, 0),
+            MinimumFoldAngleDegrees = -90,
+            MaximumFoldAngleDegrees = 90,
+            ManufacturingCreaseLine = new CreaseLine(
+                new Point3D(0, 0, 0),
+                new Point3D(0, 1, 0))
+        };
+
+        var issues = GeometryValidation.ValidateHinge(hinge, panels);
+
+        Assert.Contains(issues, issue => issue.Code == "hinge.crease.not_collinear");
     }
 
     private static Panel CreatePanel(string id, double left, double right, string hingeId) => new()
