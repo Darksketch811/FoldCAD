@@ -13,7 +13,19 @@ import {
 
 type PanelData = { id: string; vertices: Point[] }
 type EditorLine = { id: string; start: Point; end: Point }
-type Tool = 'select' | 'panel' | 'cut' | 'crease'
+type FoldType = 'Mountain' | 'Valley' | 'Neutral'
+type HingeData = {
+  id: string
+  panelAId: string
+  panelBId: string
+  startPoint: Point
+  endPoint: Point
+  foldAngleDegrees: number
+  foldType: FoldType
+  minimumFoldAngleDegrees: number
+  maximumFoldAngleDegrees: number
+}
+type Tool = 'select' | 'panel' | 'cut' | 'crease' | 'hinge'
 
 type Project = {
   projectVersion: string
@@ -23,7 +35,7 @@ type Project = {
   panels: PanelData[]
   cutLines: EditorLine[]
   creaseLines: EditorLine[]
-  hinges: Record<string, unknown>[]
+  hinges: HingeData[]
   mechanisms: Record<string, unknown>[]
   constraints: Record<string, unknown>[]
   artwork: Record<string, unknown>[]
@@ -45,6 +57,7 @@ type EditorMessage =
 
 type DesktopMessage =
   | { version: 1; type: 'LOAD_PROJECT'; payload: Project; isDirty?: boolean }
+  | { version: 1; type: 'KINEMATICS_VALIDATION'; payload: { warnings: string[] } }
   | { version: 1; type: 'PROJECT_SAVED'; payload: { projectName: string } }
   | { version: 1; type: 'SINGLE_HINGE_SOLVED'; payload: { requestId: number; transforms: PanelTransforms } }
   | { version: 1; type: 'SINGLE_HINGE_FAILED'; payload: { requestId: number; error: string } }
@@ -79,6 +92,8 @@ const initialProject: Project = {
   materials: {},
 }
 
+const geometryTolerance = 1e-6
+
 function CoordinateInput({ label, value, onCommit }: {
   label: string
   value: number
@@ -103,16 +118,79 @@ function CoordinateInput({ label, value, onCommit }: {
   )
 }
 
+function dot(first: Point, second: Point) {
+  return first.x * second.x + first.y * second.y
+}
+
+function cross(first: Point, second: Point) {
+  return first.x * second.y - first.y * second.x
+}
+
+function edgesFor(vertices: Point[]) {
+  return vertices.map((start, index) => ({ start, end: vertices[(index + 1) % vertices.length] }))
+}
+
+function resolveFoldType(value: unknown): FoldType {
+  return value === 'Mountain' || value === 'Valley' || value === 'Neutral' ? value : 'Neutral'
+}
+
+function resolveSharedEdge(firstPanel: PanelData, secondPanel: PanelData) {
+  const firstEdges = edgesFor(firstPanel.vertices)
+  const secondEdges = edgesFor(secondPanel.vertices)
+  let best: { start: Point; end: Point; length: number } | null = null
+
+  for (const firstEdge of firstEdges) {
+    const firstVector = { x: firstEdge.end.x - firstEdge.start.x, y: firstEdge.end.y - firstEdge.start.y }
+    const firstLength = distance(firstEdge.start, firstEdge.end)
+    if (firstLength <= geometryTolerance) continue
+
+    const firstDirection = { x: firstVector.x / firstLength, y: firstVector.y / firstLength }
+    for (const secondEdge of secondEdges) {
+      const startOffset = { x: secondEdge.start.x - firstEdge.start.x, y: secondEdge.start.y - firstEdge.start.y }
+      const endOffset = { x: secondEdge.end.x - firstEdge.start.x, y: secondEdge.end.y - firstEdge.start.y }
+      if (Math.abs(cross(firstVector, startOffset)) > geometryTolerance ||
+        Math.abs(cross(firstVector, endOffset)) > geometryTolerance) {
+        continue
+      }
+
+      const secondStart = dot(startOffset, firstDirection)
+      const secondEnd = dot(endOffset, firstDirection)
+      const overlapStart = Math.max(0, Math.min(secondStart, secondEnd))
+      const overlapEnd = Math.min(firstLength, Math.max(secondStart, secondEnd))
+      const overlapLength = overlapEnd - overlapStart
+      if (overlapLength <= geometryTolerance) continue
+
+      const start = {
+        x: firstEdge.start.x + firstDirection.x * overlapStart,
+        y: firstEdge.start.y + firstDirection.y * overlapStart,
+      }
+      const end = {
+        x: firstEdge.start.x + firstDirection.x * overlapEnd,
+        y: firstEdge.start.y + firstDirection.y * overlapEnd,
+      }
+
+      if (!best || overlapLength > best.length) {
+        best = { start, end, length: overlapLength }
+      }
+    }
+  }
+
+  return best
+}
+
 function App() {
   const [project, setProject] = useState(initialProject)
   const [status, setStatus] = useState('All changes saved')
+  const [kinematicWarnings, setKinematicWarnings] = useState<string[]>([])
   const [tool, setTool] = useState<Tool>('select')
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null)
+  const [selectedHingeId, setSelectedHingeId] = useState<string | null>(null)
   const [draftVertices, setDraftVertices] = useState<Point[]>([])
   const [draftLineStart, setDraftLineStart] = useState<Point | null>(null)
+  const [draftHingeStartPanelId, setDraftHingeStartPanelId] = useState<string | null>(null)
   const [dragPreview, setDragPreview] = useState<{ panelId: string; vertices: Point[] } | null>(null)
   const [snapEnabled, setSnapEnabled] = useState(true)
-  const [visibleLayers, setVisibleLayers] = useState({ panels: true, cuts: true, creases: true })
+  const [visibleLayers, setVisibleLayers] = useState({ panels: true, hinges: true, cuts: true, creases: true })
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
   const [parentPanelId, setParentPanelId] = useState('')
   const [childPanelId, setChildPanelId] = useState('')
@@ -125,6 +203,7 @@ function App() {
   const svgRef = useRef<SVGSVGElement>(null)
 
   const selectedPanel = project.panels.find((panel) => panel.id === selectedPanelId)
+  const selectedHinge = project.hinges.find((hinge) => hinge.id === selectedHingeId) ?? null
   const parentPanel = project.panels.find((panel) => panel.id === parentPanelId)
   const childPanel = project.panels.find((panel) => panel.id === childPanelId)
   const commonEdges = parentPanel && childPanel && parentPanel.id !== childPanel.id
@@ -151,6 +230,7 @@ function App() {
     const panel = { id: crypto.randomUUID(), vertices: draftVertices }
     publishProject({ ...project, panels: [...project.panels, panel] })
     setSelectedPanelId(panel.id)
+    setSelectedHingeId(null)
     setDraftVertices([])
     setTool('select')
   }, [draftVertices, project, publishProject])
@@ -163,6 +243,11 @@ function App() {
       if (event.data.version !== 1) return
       if (event.data.type === 'PROJECT_SAVED') {
         setStatus('All changes saved')
+        return
+      }
+
+      if (event.data.type === 'KINEMATICS_VALIDATION') {
+        setKinematicWarnings(event.data.payload.warnings ?? [])
         return
       }
 
@@ -192,8 +277,11 @@ function App() {
         panels: loadedProject.panels ?? [],
         cutLines: loadedProject.cutLines ?? [],
         creaseLines: loadedProject.creaseLines ?? [],
+        hinges: (loadedProject.hinges ?? []).map((hinge) => ({ ...hinge, foldType: resolveFoldType(hinge.foldType) })),
       })
       setSelectedPanelId(null)
+      setSelectedHingeId(null)
+      setKinematicWarnings([])
       setParentPanelId('')
       setChildPanelId('')
       setFoldAngle(0)
@@ -231,10 +319,11 @@ function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement) return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
       if (event.key === 'Escape') {
         setDraftVertices([])
         setDraftLineStart(null)
+        setDraftHingeStartPanelId(null)
         return
       }
 
@@ -244,14 +333,25 @@ function App() {
       }
 
       if ((event.key === 'Delete' || event.key === 'Backspace') && selectedPanelId) {
-        publishProject({ ...project, panels: project.panels.filter((panel) => panel.id !== selectedPanelId) })
+        publishProject({
+          ...project,
+          panels: project.panels.filter((panel) => panel.id !== selectedPanelId),
+          hinges: project.hinges.filter((hinge) => hinge.panelAId !== selectedPanelId && hinge.panelBId !== selectedPanelId),
+        })
         setSelectedPanelId(null)
+        setSelectedHingeId(null)
+        return
+      }
+
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedHingeId) {
+        publishProject({ ...project, hinges: project.hinges.filter((hinge) => hinge.id !== selectedHingeId) })
+        setSelectedHingeId(null)
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [draftVertices, finishPanel, project, publishProject, selectedPanelId, tool])
+  }, [draftVertices, finishPanel, project, publishProject, selectedHingeId, selectedPanelId, tool])
 
   const pointerToPage = (event: React.PointerEvent<SVGSVGElement>): Point => {
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -259,6 +359,39 @@ function App() {
       x: (event.clientX - bounds.left) / bounds.width * project.page.width,
       y: (event.clientY - bounds.top) / bounds.height * project.page.height,
     }
+  }
+
+  const createHingeBetweenPanels = (firstPanelId: string, secondPanelId: string) => {
+    const firstPanel = project.panels.find((panel) => panel.id === firstPanelId)
+    const secondPanel = project.panels.find((panel) => panel.id === secondPanelId)
+    if (!firstPanel || !secondPanel) {
+      setStatus('Choose two valid panels to create a hinge')
+      return
+    }
+
+    const shared = resolveSharedEdge(firstPanel, secondPanel)
+    if (!shared) {
+      setStatus('Panels must share a boundary segment to create a hinge')
+      return
+    }
+
+    const hinge: HingeData = {
+      id: crypto.randomUUID(),
+      panelAId: firstPanelId,
+      panelBId: secondPanelId,
+      startPoint: shared.start,
+      endPoint: shared.end,
+      foldAngleDegrees: 0,
+      foldType: 'Neutral',
+      minimumFoldAngleDegrees: -180,
+      maximumFoldAngleDegrees: 180,
+    }
+
+    publishProject({ ...project, hinges: [...project.hinges, hinge] })
+    setSelectedPanelId(null)
+    setSelectedHingeId(hinge.id)
+    setStatus('Hinge created from shared edge')
+    setTool('select')
   }
 
   const handlePointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -289,9 +422,44 @@ function App() {
       return
     }
 
-    const target = event.target instanceof Element ? event.target.closest('[data-panel-id]') : null
-    const panelId = target?.getAttribute('data-panel-id') ?? null
+    if (tool === 'hinge') {
+      const panelTarget = event.target instanceof Element ? event.target.closest('[data-panel-id]') : null
+      const panelId = panelTarget?.getAttribute('data-panel-id')
+      if (!panelId) {
+        setStatus('Click a panel to start hinge creation')
+        return
+      }
+
+      if (!draftHingeStartPanelId) {
+        setDraftHingeStartPanelId(panelId)
+        setSelectedPanelId(panelId)
+        setSelectedHingeId(null)
+        setStatus('Now click the second panel that shares an edge')
+        return
+      }
+
+      if (draftHingeStartPanelId === panelId) {
+        setStatus('Select a different panel for the second hinge side')
+        return
+      }
+
+      createHingeBetweenPanels(draftHingeStartPanelId, panelId)
+      setDraftHingeStartPanelId(null)
+      return
+    }
+
+    const hingeTarget = event.target instanceof Element ? event.target.closest('[data-hinge-id]') : null
+    const hingeId = hingeTarget?.getAttribute('data-hinge-id') ?? null
+    if (hingeId) {
+      setSelectedHingeId(hingeId)
+      setSelectedPanelId(null)
+      return
+    }
+
+    const panelTarget = event.target instanceof Element ? event.target.closest('[data-panel-id]') : null
+    const panelId = panelTarget?.getAttribute('data-panel-id') ?? null
     setSelectedPanelId(panelId)
+    setSelectedHingeId(null)
     if (panelId) {
       const panel = project.panels.find((item) => item.id === panelId)
       if (panel) {
@@ -306,6 +474,7 @@ function App() {
   }
 
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (tool !== 'select') return
     const drag = dragState.current
     if (!drag) return
 
@@ -318,6 +487,7 @@ function App() {
   }
 
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (tool !== 'select') return
     const drag = dragState.current
     if (!drag) return
 
@@ -338,6 +508,7 @@ function App() {
   const handlePointerCancel = () => {
     dragState.current = null
     setDragPreview(null)
+    setDraftHingeStartPanelId(null)
   }
 
   const updateProjectName = (projectName: string) => {
@@ -373,6 +544,7 @@ function App() {
     setTool(nextTool)
     setDraftVertices([])
     setDraftLineStart(null)
+    setDraftHingeStartPanelId(null)
     dragState.current = null
     setDragPreview(null)
   }
@@ -384,6 +556,27 @@ function App() {
 
   const toggleLayer = (layer: keyof typeof visibleLayers) => {
     setVisibleLayers((layers) => ({ ...layers, [layer]: !layers[layer] }))
+  }
+
+  const updateHinge = (hingeId: string, updater: (hinge: HingeData) => HingeData) => {
+    publishProject({
+      ...project,
+      hinges: project.hinges.map((hinge) => hinge.id === hingeId ? updater(hinge) : hinge),
+    })
+  }
+
+  const updateSelectedHingeAngle = (value: string) => {
+    if (!selectedHinge) return
+    const angle = Number(value)
+    if (!Number.isFinite(angle)) return
+    const clamped = Math.max(selectedHinge.minimumFoldAngleDegrees, Math.min(selectedHinge.maximumFoldAngleDegrees, angle))
+    updateHinge(selectedHinge.id, (hinge) => ({ ...hinge, foldAngleDegrees: clamped }))
+  }
+
+  const updateSelectedHingeFoldType = (value: string) => {
+    if (!selectedHinge) return
+    const foldType = resolveFoldType(value)
+    updateHinge(selectedHinge.id, (hinge) => ({ ...hinge, foldType }))
   }
 
   const panelsToRender = project.panels.map((panel) =>
@@ -400,6 +593,12 @@ function App() {
           : (previewError?.key === foldKey ? previewError.error : '') ||
             (preview?.key === foldKey ? 'Preview only; the project is unchanged.' : 'Calculating preview…')
 
+  const statusText = kinematicWarnings.length > 0
+    ? `Kinematics warning: ${kinematicWarnings[0]}`
+    : draftHingeStartPanelId
+      ? 'Select the second panel that shares an edge with the first'
+      : status
+
   return (
     <main className="workspace">
       <header className="topbar">
@@ -409,7 +608,7 @@ function App() {
           <button className={`tool ${tool === 'panel' ? 'active' : ''}`} type="button" onClick={() => setActiveTool('panel')}>Panel</button>
           <button className={`tool ${tool === 'cut' ? 'active' : ''}`} type="button" onClick={() => setActiveTool('cut')}>Cut</button>
           <button className={`tool ${tool === 'crease' ? 'active' : ''}`} type="button" onClick={() => setActiveTool('crease')}>Crease</button>
-          <button className="tool" type="button" disabled title="Available in a later phase">Hinge</button>
+          <button className={`tool ${tool === 'hinge' ? 'active' : ''}`} type="button" onClick={() => setActiveTool('hinge')}>Hinge</button>
         </nav>
         <button className="save-button" type="button" onClick={saveProject}>Save project</button>
       </header>
@@ -423,17 +622,18 @@ function App() {
           </div>
           <div className="section-label library-label">LAYERS</div>
           <label className="layer-option"><input type="checkbox" checked={visibleLayers.panels} onChange={() => toggleLayer('panels')} /><span className="layer-swatch panel-swatch" />Panel boundaries</label>
+          <label className="layer-option"><input type="checkbox" checked={visibleLayers.hinges} onChange={() => toggleLayer('hinges')} /><span className="layer-swatch hinge-swatch" />Hinge axes</label>
           <label className="layer-option"><input type="checkbox" checked={visibleLayers.cuts} onChange={() => toggleLayer('cuts')} /><span className="layer-swatch cut-swatch" />Cut lines</label>
           <label className="layer-option"><input type="checkbox" checked={visibleLayers.creases} onChange={() => toggleLayer('creases')} /><span className="layer-swatch crease-swatch" />Crease lines</label>
           <div className="section-label library-label">SNAPPING</div>
           <label className="layer-option snap-option"><input type="checkbox" checked={snapEnabled} onChange={() => setSnapEnabled((enabled) => !enabled)} />Grid, vertices, and edges</label>
           <div className="section-label library-label">DESIGN</div>
-          <div className="design-count">{project.panels.length} panels<br />{project.cutLines.length} cuts · {project.creaseLines.length} creases</div>
+          <div className="design-count">{project.panels.length} panels<br />{project.hinges.length} hinges · {project.cutLines.length} cuts · {project.creaseLines.length} creases</div>
         </aside>
 
         <section className="canvas-area" aria-label="Design canvas">
           <div className="canvas-toolbar">
-            <span>{viewMode === '2d' ? '2D EDITOR' : '3D VIEWPORT'} <span className="tool-hint">{viewMode === '3d' ? 'Drag to orbit · Scroll to zoom' : tool === 'panel' ? 'Click points, then press Enter to finish' : tool === 'cut' || tool === 'crease' ? 'Click two points to draw a line' : 'Select and drag panels to move them'}</span></span>
+            <span>{viewMode === '2d' ? '2D EDITOR' : '3D VIEWPORT'} <span className="tool-hint">{viewMode === '3d' ? 'Drag to orbit · Scroll to zoom' : tool === 'panel' ? 'Click points, then press Enter to finish' : tool === 'hinge' ? 'Click two adjacent panels to create a hinge' : tool === 'cut' || tool === 'crease' ? 'Click two points to draw a line' : 'Select and drag panels to move them'}</span></span>
             <span>{project.page.width} x {project.page.height} {project.units}</span>
             <button className="toggle-3d" type="button" onClick={() => setViewMode((prev) => prev === '2d' ? '3d' : '2d')}>{viewMode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}</button>
           </div>
@@ -444,8 +644,17 @@ function App() {
                   width={project.page.width}
                   height={project.page.height}
                   panels={panelsToRender}
+                  hinges={project.hinges}
                   selectedPanelId={selectedPanelId}
-                  onSelectPanel={setSelectedPanelId}
+                  selectedHingeId={selectedHingeId}
+                  onSelectPanel={(panelId) => {
+                    setSelectedPanelId(panelId)
+                    if (panelId) setSelectedHingeId(null)
+                  }}
+                  onSelectHinge={(hingeId) => {
+                    setSelectedHingeId(hingeId)
+                    if (hingeId) setSelectedPanelId(null)
+                  }}
                   transforms={previewTransforms}
                 />
               ) : (
@@ -476,6 +685,17 @@ function App() {
                       className={`panel-shape ${selectedPanelId === panel.id ? 'selected' : ''}`}
                     />
                   ))}
+                  {visibleLayers.hinges && project.hinges.map((hinge) => (
+                    <line
+                      key={hinge.id}
+                      data-hinge-id={hinge.id}
+                      x1={hinge.startPoint.x}
+                      y1={hinge.startPoint.y}
+                      x2={hinge.endPoint.x}
+                      y2={hinge.endPoint.y}
+                      className={`hinge-line ${selectedHingeId === hinge.id ? 'selected' : ''}`}
+                    />
+                  ))}
                   {visibleLayers.cuts && project.cutLines.map((line) => (
                     <line key={line.id} x1={line.start.x} y1={line.start.y} x2={line.end.x} y2={line.end.y} className="cut-line" />
                   ))}
@@ -495,7 +715,12 @@ function App() {
               )}
             </div>
           </div>
-          <footer className="statusbar"><span className="status-dot" />{status}<span className="status-right">Units: mm <i /> Zoom: 100%</span></footer>
+          <footer className={`statusbar ${kinematicWarnings.length > 0 ? 'status-warning' : ''}`}>
+            <span className="status-dot" />
+            {statusText}
+            {kinematicWarnings.length > 1 && <span className="status-extra">+{kinematicWarnings.length - 1} more</span>}
+            <span className="status-right">Units: mm <i /> Zoom: 100%</span>
+          </footer>
         </section>
 
         <aside className="sidebar properties">
@@ -535,9 +760,49 @@ function App() {
                 ))}
               </div>
               <button className="delete-button" type="button" onClick={() => {
-                publishProject({ ...project, panels: project.panels.filter((panel) => panel.id !== selectedPanel.id) })
+                publishProject({
+                  ...project,
+                  panels: project.panels.filter((panel) => panel.id !== selectedPanel.id),
+                  hinges: project.hinges.filter((hinge) => hinge.panelAId !== selectedPanel.id && hinge.panelBId !== selectedPanel.id),
+                })
                 setSelectedPanelId(null)
+                setSelectedHingeId(null)
               }}>Delete panel</button>
+            </>
+          ) : selectedHinge ? (
+            <>
+              <div className="section-label page-label">SELECTED HINGE</div>
+              <div className="selected-id">{selectedHinge.id.slice(0, 8)}</div>
+
+              <label className="field-label" htmlFor="hinge-fold-type">Fold type</label>
+              <select id="hinge-fold-type" value={selectedHinge.foldType} onChange={(event) => updateSelectedHingeFoldType(event.target.value)}>
+                <option value="Neutral">Neutral</option>
+                <option value="Valley">Valley</option>
+                <option value="Mountain">Mountain</option>
+              </select>
+
+              <label className="field-label" htmlFor="hinge-angle">Fold angle (deg)</label>
+              <input
+                id="hinge-angle"
+                type="range"
+                min={selectedHinge.minimumFoldAngleDegrees}
+                max={selectedHinge.maximumFoldAngleDegrees}
+                step="1"
+                value={selectedHinge.foldAngleDegrees}
+                onChange={(event) => updateSelectedHingeAngle(event.target.value)}
+              />
+              <input
+                aria-label="Fold angle"
+                type="number"
+                step="1"
+                value={selectedHinge.foldAngleDegrees}
+                onChange={(event) => updateSelectedHingeAngle(event.target.value)}
+              />
+
+              <button className="delete-button" type="button" onClick={() => {
+                publishProject({ ...project, hinges: project.hinges.filter((hinge) => hinge.id !== selectedHinge.id) })
+                setSelectedHingeId(null)
+              }}>Delete hinge</button>
             </>
           ) : (
             <>
@@ -546,7 +811,7 @@ function App() {
               <input id="page-width" value={project.page.width} readOnly />
               <label className="field-label" htmlFor="page-height">Height (mm)</label>
               <input id="page-height" value={project.page.height} readOnly />
-              <div className="properties-hint">Choose Panel to draw a shape. Select a panel to edit its vertices.</div>
+              <div className="properties-hint">Choose Hinge and click two adjacent panels. In 3D, fold by changing hinge angle.</div>
             </>
           )}
         </aside>

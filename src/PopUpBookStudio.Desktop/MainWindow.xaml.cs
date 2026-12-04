@@ -1,6 +1,7 @@
 using System.IO;
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows.Input;
 using System.Windows;
 using System.Windows.Threading;
@@ -275,6 +276,7 @@ public partial class MainWindow : Window
                     _isDirty = true;
                     _revision++;
                     StatusText.Text = $"Unsaved changes - {_project.ProjectName}";
+                    SendKinematicWarningsToEditor();
                     break;
                 case "SOLVE_SINGLE_HINGE":
                     SolveSingleHinge(root);
@@ -602,6 +604,223 @@ public partial class MainWindow : Window
     private void SendProjectToEditor()
     {
         SendToEditor("LOAD_PROJECT", _project, _isDirty);
+        SendKinematicWarningsToEditor();
+    }
+
+    private void SendKinematicWarningsToEditor()
+    {
+        var warnings = ComputeKinematicWarnings();
+        SendToEditor("KINEMATICS_VALIDATION", new { warnings });
+    }
+
+    private IReadOnlyList<string> ComputeKinematicWarnings()
+    {
+        try
+        {
+            var panels = BuildPanels();
+            if (panels.Count == 0)
+            {
+                return [];
+            }
+
+            var hinges = BuildHinges();
+            if (hinges.Count == 0)
+            {
+                return [];
+            }
+
+            var state = new KinematicState
+            {
+                BasePanelId = panels.Keys.First(),
+                HingeAnglesDegrees = hinges.ToDictionary(
+                    entry => entry.Key,
+                    entry => entry.Value.FoldAngleDegrees,
+                    StringComparer.Ordinal)
+            };
+
+            return ForwardKinematics
+                .ValidatePose(panels, hinges, state)
+                .Select(issue => issue.Message)
+                .Distinct(StringComparer.Ordinal)
+                .Take(8)
+                .ToArray();
+        }
+        catch
+        {
+            return ["Kinematics validation could not run for the current project data."];
+        }
+    }
+
+    private Dictionary<string, PopUpBookStudio.Geometry.Panel> BuildPanels()
+    {
+        var panels = new Dictionary<string, PopUpBookStudio.Geometry.Panel>(StringComparer.Ordinal);
+        foreach (var panelNode in _project.Panels)
+        {
+            if (!TryReadId(panelNode, out var panelId))
+            {
+                continue;
+            }
+
+            if (!panelNode.TryGetPropertyValue("vertices", out var verticesNode) ||
+                verticesNode is not JsonArray verticesArray)
+            {
+                continue;
+            }
+
+            var vertices = new List<PopUpBookStudio.Geometry.Point3D>();
+            foreach (var vertexNode in verticesArray)
+            {
+                if (vertexNode is not JsonObject vertexObject ||
+                    !TryReadNumber(vertexObject, "x", out var x) ||
+                    !TryReadNumber(vertexObject, "y", out var y))
+                {
+                    continue;
+                }
+
+                vertices.Add(new PopUpBookStudio.Geometry.Point3D(x, y, 0));
+            }
+
+            if (vertices.Count < 3)
+            {
+                continue;
+            }
+
+            var hingeIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var hingeNode in _project.Hinges)
+            {
+                if (!TryReadId(hingeNode, out var hingeId))
+                {
+                    continue;
+                }
+
+                if (!TryReadString(hingeNode, "panelAId", out var panelAId) ||
+                    !TryReadString(hingeNode, "panelBId", out var panelBId))
+                {
+                    continue;
+                }
+
+                if (string.Equals(panelAId, panelId, StringComparison.Ordinal) ||
+                    string.Equals(panelBId, panelId, StringComparison.Ordinal))
+                {
+                    hingeIds.Add(hingeId);
+                }
+            }
+
+            panels[panelId] = new PopUpBookStudio.Geometry.Panel
+            {
+                Id = panelId,
+                Vertices = vertices,
+                HingeIds = hingeIds.ToArray()
+            };
+        }
+
+        return panels;
+    }
+
+    private Dictionary<string, PopUpBookStudio.Geometry.Hinge> BuildHinges()
+    {
+        var hinges = new Dictionary<string, PopUpBookStudio.Geometry.Hinge>(StringComparer.Ordinal);
+        foreach (var hingeNode in _project.Hinges)
+        {
+            if (!TryReadId(hingeNode, out var hingeId) ||
+                !TryReadString(hingeNode, "panelAId", out var panelAId) ||
+                !TryReadString(hingeNode, "panelBId", out var panelBId))
+            {
+                continue;
+            }
+
+            if (!TryReadPoint(hingeNode, "startPoint", out var startPoint) ||
+                !TryReadPoint(hingeNode, "endPoint", out var endPoint))
+            {
+                continue;
+            }
+
+            _ = TryReadNumber(hingeNode, "foldAngleDegrees", out var foldAngle);
+            var minAngle = TryReadNumber(hingeNode, "minimumFoldAngleDegrees", out var minimum) ? minimum : -180;
+            var maxAngle = TryReadNumber(hingeNode, "maximumFoldAngleDegrees", out var maximum) ? maximum : 180;
+
+            hinges[hingeId] = new PopUpBookStudio.Geometry.Hinge
+            {
+                Id = hingeId,
+                PanelAId = panelAId,
+                PanelBId = panelBId,
+                StartPoint = startPoint,
+                EndPoint = endPoint,
+                FoldAngleDegrees = foldAngle,
+                FoldType = (TryReadString(hingeNode, "foldType", out var foldType) ? foldType : null) switch
+                {
+                    "Mountain" => PopUpBookStudio.Geometry.FoldType.Mountain,
+                    "Valley" => PopUpBookStudio.Geometry.FoldType.Valley,
+                    _ => PopUpBookStudio.Geometry.FoldType.Neutral
+                },
+                MinimumFoldAngleDegrees = minAngle,
+                MaximumFoldAngleDegrees = maxAngle
+            };
+        }
+
+        return hinges;
+    }
+
+    private static bool TryReadPoint(
+        JsonObject source,
+        string propertyName,
+        out PopUpBookStudio.Geometry.Point3D point)
+    {
+        point = default;
+        if (!source.TryGetPropertyValue(propertyName, out var pointNode) || pointNode is not JsonObject pointObject)
+        {
+            return false;
+        }
+
+        if (!TryReadNumber(pointObject, "x", out var x) || !TryReadNumber(pointObject, "y", out var y))
+        {
+            return false;
+        }
+
+        point = new PopUpBookStudio.Geometry.Point3D(x, y, 0);
+        return true;
+    }
+
+    private static bool TryReadId(JsonObject source, out string id)
+    {
+        return TryReadString(source, "id", out id) && !string.IsNullOrWhiteSpace(id);
+    }
+
+    private static bool TryReadString(JsonObject source, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (!source.TryGetPropertyValue(propertyName, out var node) || node is null)
+        {
+            return false;
+        }
+
+        var text = node.GetValue<string?>();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        value = text;
+        return true;
+    }
+
+    private static bool TryReadNumber(JsonObject source, string propertyName, out double value)
+    {
+        value = 0;
+        if (!source.TryGetPropertyValue(propertyName, out var node) || node is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            value = node.GetValue<double>();
+            return double.IsFinite(value);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void SendToEditor(string type, object payload, bool? isDirty = null)

@@ -146,6 +146,7 @@ public static class GeometryValidation
         {
             issues.Add(new("hinge.axis.invalid", "A hinge axis must have distinct finite endpoints."));
         }
+        var hasValidAxis = !issues.Any(issue => issue.Code == "hinge.axis.invalid");
 
         if (!Enum.IsDefined(hinge.FoldType))
         {
@@ -171,6 +172,16 @@ public static class GeometryValidation
              creaseLine.StartPoint.DistanceTo(creaseLine.EndPoint) <= GeometryTolerance.Default))
         {
             issues.Add(new("hinge.crease.invalid", "A manufacturing crease line must have distinct finite endpoints."));
+        }
+
+        if (hasValidAxis && hinge.ManufacturingCreaseLine is { } validCreaseLine)
+        {
+            var startDistance = Geometry3D.PointToLineDistance(validCreaseLine.StartPoint, hinge.StartPoint, hinge.EndPoint);
+            var endDistance = Geometry3D.PointToLineDistance(validCreaseLine.EndPoint, hinge.StartPoint, hinge.EndPoint);
+            if (startDistance > GeometryTolerance.Default || endDistance > GeometryTolerance.Default)
+            {
+                issues.Add(new("hinge.crease.not_collinear", "The manufacturing crease line must be collinear with the hinge axis."));
+            }
         }
 
         ValidatePanelConnection(hinge, hinge.PanelAId, panels, issues);

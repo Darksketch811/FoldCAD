@@ -22,6 +22,15 @@ public sealed record Hinge
     public double MaximumFoldAngleDegrees { get; init; } = 180;
     public CreaseLine? ManufacturingCreaseLine { get; init; }
 
+    public Matrix4x4D CreateRotationTransform() => CreateRotationTransform(FoldAngleDegrees);
+
+    public double ResolveFoldAngleDegrees(double foldAngleDegrees) => FoldType switch
+    {
+        FoldType.Mountain => -Math.Abs(foldAngleDegrees),
+        FoldType.Valley => Math.Abs(foldAngleDegrees),
+        _ => foldAngleDegrees
+    };
+
     public Matrix4x4D CreateRotationTransform(double foldAngleDegrees)
     {
         if (!double.IsFinite(MinimumFoldAngleDegrees) ||
@@ -44,9 +53,11 @@ public sealed record Hinge
             throw new InvalidOperationException("The hinge axis must have distinct finite endpoints.");
         }
 
+        var resolvedAngleDegrees = ResolveFoldAngleDegrees(foldAngleDegrees);
+
         return Matrix4x4D.CreateRotationAroundAxis(
             StartPoint,
             (EndPoint - StartPoint).Normalized(),
-            foldAngleDegrees * Math.PI / 180);
+            resolvedAngleDegrees * Math.PI / 180);
     }
 }

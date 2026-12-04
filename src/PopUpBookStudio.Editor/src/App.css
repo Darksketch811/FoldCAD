@@ -26,6 +26,7 @@
 .layer-option input { margin: 0; accent-color: #db7151; }
 .layer-swatch { display: inline-block; width: 15px; height: 2px; }
 .panel-swatch { background: #bd7357; }
+.hinge-swatch { background: #f0bf6b; }
 .cut-swatch { background: #e15858; }
 .crease-swatch { height: 0; border-top: 2px dashed #5882d7; }
 .snap-option { line-height: 1.4; }
@@ -40,18 +41,24 @@
 .drawing-surface.tool-select { cursor: default; }
 .panel-shape { fill: #e6a18435; stroke: #bd7357; stroke-width: .4; vector-effect: non-scaling-stroke; cursor: move; }
 .panel-shape.selected { fill: #dc88634c; stroke: #d26442; stroke-width: 1.8; }
+.hinge-line { stroke: #f0bf6b; stroke-width: 1.8; vector-effect: non-scaling-stroke; cursor: pointer; }
+.hinge-line.selected { stroke: #ffd99c; stroke-width: 2.4; }
 .cut-line { stroke: #d84f51; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .crease-line { stroke: #4b78d2; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .drawing-preview { fill: #d26442; stroke: #d26442; stroke-width: .45; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 .drawing-preview polyline { fill: none; }
 .statusbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #30333d; color: #a2a7b3; font-size: 10px; }
 .status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #60b68b; }
+.statusbar.status-warning { color: #f2bf75; }
+.statusbar.status-warning .status-dot { background: #e19a3b; }
+.status-extra { color: #d6a86d; font-size: 10px; }
 .status-right { display: flex; align-items: center; gap: 10px; margin-left: auto; color: #858b99; white-space: nowrap; }
 .status-right i { height: 12px; border-left: 1px solid #414550; }
 .field-label { display: block; margin: 18px 0 7px; color: #a7adbc; font-size: 11px; }
 .properties input:not([type="checkbox"]):not([type="range"]), .properties select { box-sizing: border-box; width: 100%; padding: 8px 9px; color: #e2e4e9; background: #292c35; border: 1px solid #3b3f4a; border-radius: 4px; font: inherit; font-size: 11px; }
 .fold-controls input[type="range"] { width: 100%; accent-color: #db7151; }
 .properties input:focus { outline: 1px solid #d56b4c; border-color: #d56b4c; }
+.properties select:focus { outline: 1px solid #d56b4c; border-color: #d56b4c; }
 .properties input[readonly] { color: #a7adbc; }
 .page-label { margin-top: 31px; padding-top: 20px; border-top: 1px solid #343741; }
 .selected-id { margin-top: 10px; color: #d7d9df; font: 11px ui-monospace, Consolas, monospace; }
