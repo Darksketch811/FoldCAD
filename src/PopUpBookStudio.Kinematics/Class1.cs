@@ -142,7 +142,10 @@ public static class ForwardKinematics
 				var angle = state.HingeAnglesDegrees.TryGetValue(edge.HingeId, out var overrideAngle)
 					? overrideAngle
 					: hinge.FoldAngleDegrees;
-				var nextTransform = hinge.CreateRotationTransform(angle) * panelTransform;
+				var directedHinge = panelId == hinge.PanelAId
+					? hinge
+					: hinge with { StartPoint = hinge.EndPoint, EndPoint = hinge.StartPoint };
+				var nextTransform = panelTransform * directedHinge.CreateRotationTransform(angle);
 				if (transforms.TryGetValue(edge.NeighborPanelId, out var existingTransform))
 				{
 					if (!AreTransformsNearlyEqual(existingTransform, nextTransform, GeometryTolerance.Default * 100))
