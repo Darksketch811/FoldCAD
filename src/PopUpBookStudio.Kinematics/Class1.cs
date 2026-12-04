@@ -54,8 +54,11 @@ public static class ForwardKinematics
 				var angle = state.HingeAnglesDegrees.TryGetValue(hingeId, out var overrideAngle)
 					? overrideAngle
 					: hinge.FoldAngleDegrees;
-				var rotation = hinge.CreateRotationTransform(angle);
-				transforms[childId] = rotation * parentTransform;
+				var directedHinge = parentId == hinge.PanelAId
+					? hinge
+					: hinge with { StartPoint = hinge.EndPoint, EndPoint = hinge.StartPoint };
+				var rotation = directedHinge.CreateRotationTransform(angle);
+				transforms[childId] = parentTransform * rotation;
 				visited.Add(childId);
 				queue.Enqueue(childId);
 			}
