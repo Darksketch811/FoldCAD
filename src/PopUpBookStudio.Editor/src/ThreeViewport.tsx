@@ -73,7 +73,7 @@ function buildPanelTransforms(panels: PanelData[], hinges: HingeData[], width: n
       if (axis.lengthSq() < 1e-12) continue
       axis.normalize()
 
-      const angle = THREE.MathUtils.degToRad(resolveSignedAngle(hinge))
+      const angle = THREE.MathUtils.degToRad(resolveSignedAngle(hinge) * (parentId === hinge.panelAId ? 1 : -1))
       const pivotToOrigin = new THREE.Matrix4().makeTranslation(-axisStart.x, -axisStart.y, -axisStart.z)
       const rotation = new THREE.Matrix4().makeRotationAxis(axis, angle)
       const originToPivot = new THREE.Matrix4().makeTranslation(axisStart.x, axisStart.y, axisStart.z)
