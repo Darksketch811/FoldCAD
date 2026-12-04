@@ -736,8 +736,8 @@ public partial class MainWindow : Window
             }
 
             _ = TryReadNumber(hingeNode, "foldAngleDegrees", out var foldAngle);
-            _ = TryReadNumber(hingeNode, "minimumFoldAngleDegrees", out var minAngle);
-            _ = TryReadNumber(hingeNode, "maximumFoldAngleDegrees", out var maxAngle);
+            var minAngle = TryReadNumber(hingeNode, "minimumFoldAngleDegrees", out var minimum) ? minimum : -180;
+            var maxAngle = TryReadNumber(hingeNode, "maximumFoldAngleDegrees", out var maximum) ? maximum : 180;
 
             hinges[hingeId] = new PopUpBookStudio.Geometry.Hinge
             {
