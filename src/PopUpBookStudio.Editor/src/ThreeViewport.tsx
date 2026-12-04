@@ -242,8 +242,13 @@ export default function ThreeViewport({
       }
 
       for (const hinge of hinges) {
-        const start = new THREE.Vector3(hinge.startPoint.x - width / 2, 0.02, hinge.startPoint.y - height / 2)
-        const end = new THREE.Vector3(hinge.endPoint.x - width / 2, 0.02, hinge.endPoint.y - height / 2)
+        const start = new THREE.Vector3(hinge.startPoint.x - width / 2, 0.02, height / 2 - hinge.startPoint.y)
+        const end = new THREE.Vector3(hinge.endPoint.x - width / 2, 0.02, height / 2 - hinge.endPoint.y)
+        const hingeTransform = transforms.get(hinge.panelAId)
+        if (hingeTransform) {
+          start.applyMatrix4(hingeTransform)
+          end.applyMatrix4(hingeTransform)
+        }
         const points = [start, end]
         const hingeMaterial = new THREE.LineBasicMaterial({ color: hinge.id === selectedHingeId ? '#ffd99c' : '#f0bf6b' })
         const hingeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), hingeMaterial)
