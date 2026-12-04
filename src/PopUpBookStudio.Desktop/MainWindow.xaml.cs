@@ -747,6 +747,12 @@ public partial class MainWindow : Window
                 StartPoint = startPoint,
                 EndPoint = endPoint,
                 FoldAngleDegrees = foldAngle,
+                FoldType = (TryReadString(hingeNode, "foldType", out var foldType) ? foldType : null) switch
+                {
+                    "Mountain" => PopUpBookStudio.Geometry.FoldType.Mountain,
+                    "Valley" => PopUpBookStudio.Geometry.FoldType.Valley,
+                    _ => PopUpBookStudio.Geometry.FoldType.Neutral
+                },
                 MinimumFoldAngleDegrees = minAngle,
                 MaximumFoldAngleDegrees = maxAngle
             };
