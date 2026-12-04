@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -18,6 +19,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/PopUpBookStudio.Kinematics/PopUpBookStudio.Kinematics.csproj" />
+    <ProjectReference Include="..\..\src\PopUpBookStudio.Geometry\PopUpBookStudio.Geometry.csproj" />
+    <ProjectReference Include="..\..\src\PopUpBookStudio.Kinematics\PopUpBookStudio.Kinematics.csproj" />
   </ItemGroup>
+
 </Project>

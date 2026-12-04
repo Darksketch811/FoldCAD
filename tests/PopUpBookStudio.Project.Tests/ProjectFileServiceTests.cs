@@ -145,6 +145,106 @@ public class ProjectFileServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("panels", """{"id":"panel-1"}""")]
+    [InlineData("cutLines", "null")]
+    [InlineData("creaseLines", "42")]
+    [InlineData("hinges", "{}")]
+    [InlineData("mechanisms", "false")]
+    [InlineData("constraints", "\"bad\"")]
+    [InlineData("artwork", "{}")]
+    [InlineData("page", "null")]
+    [InlineData("materials", "[]")]
+    public async Task LoadRejectsMalformedFieldsWithoutModifyingFile(string propertyName, string value)
+    {
+        var path = Path.GetTempFileName();
+        var content = $$"""{"projectVersion":"1.0","{{propertyName}}":{{value}}}""";
+        try
+        {
+            await File.WriteAllTextAsync(path, content);
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => _service.LoadAsync(path));
+
+            Assert.Contains(propertyName, error.Message);
+            Assert.Equal(content, await File.ReadAllTextAsync(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("projectVersion")]
+    [InlineData("projectName")]
+    [InlineData("units")]
+    public async Task LoadRejectsNullMetadataInsteadOfReplacingIt(string propertyName)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, $$"""{"{{propertyName}}":null}""");
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => _service.LoadAsync(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task FailedSavePreservesExistingProject()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "book.pbstudio");
+        try
+        {
+            await _service.SaveAsync(path, new PopUpBookProject { ProjectName = "Original" });
+            var original = await File.ReadAllTextAsync(path);
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => _service.SaveAsync(path,
+                new PopUpBookProject { Page = new ProjectPage { Width = 0, Height = 150 } }));
+
+            Assert.Equal(original, await File.ReadAllTextAsync(path));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CanceledSavePreservesExistingProjectAndCleansUpTemporaryFile()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "book.pbstudio");
+        try
+        {
+            await _service.SaveAsync(path, new PopUpBookProject { ProjectName = "Original" });
+            var original = await File.ReadAllTextAsync(path);
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _service.SaveAsync(
+                path, new PopUpBookProject { ProjectName = "Replacement" }, cancellation.Token));
+
+            Assert.Equal(original, await File.ReadAllTextAsync(path));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public async Task LoadRejectsJsonArrayAtRoot()
     {

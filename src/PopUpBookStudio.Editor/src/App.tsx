@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import ThreeViewport from './ThreeViewport'
+import { sharedEdges, type PanelTransforms } from './foldPreview'
+import {
+  distance,
+  gridSize,
+  isValidPanel,
+  snapPoint,
+  snapDistance,
+  type Point,
+} from './editorGeometry'
 
-type Point = { x: number; y: number }
 type PanelData = { id: string; vertices: Point[] }
 type EditorLine = { id: string; start: Point; end: Point }
 type FoldType = 'Mountain' | 'Valley' | 'Neutral'
@@ -38,11 +46,21 @@ type EditorMessage =
   | { version: 1; type: 'PROJECT_UPDATED'; payload: Project }
   | { version: 1; type: 'SAVE_REQUESTED'; payload: Record<string, never> }
   | { version: 1; type: 'EDITOR_READY'; payload: Record<string, never> }
+  | { version: 1; type: 'SOLVE_SINGLE_HINGE'; payload: {
+    requestId: number
+    parentPanel: PanelData
+    childPanel: PanelData
+    start: Point
+    end: Point
+    angleDegrees: number
+  } }
 
 type DesktopMessage =
-  | { version: 1; type: 'LOAD_PROJECT'; payload: Project }
+  | { version: 1; type: 'LOAD_PROJECT'; payload: Project; isDirty?: boolean }
   | { version: 1; type: 'KINEMATICS_VALIDATION'; payload: { warnings: string[] } }
   | { version: 1; type: 'PROJECT_SAVED'; payload: { projectName: string } }
+  | { version: 1; type: 'SINGLE_HINGE_SOLVED'; payload: { requestId: number; transforms: PanelTransforms } }
+  | { version: 1; type: 'SINGLE_HINGE_FAILED'; payload: { requestId: number; error: string } }
 
 type WebViewBridge = {
   postMessage: (message: EditorMessage) => void
@@ -51,6 +69,7 @@ type WebViewBridge = {
 }
 
 type DragState = { panelId: string; start: Point; vertices: Point[] }
+const noTransforms: PanelTransforms = {}
 
 declare global {
   interface Window {
@@ -73,12 +92,30 @@ const initialProject: Project = {
   materials: {},
 }
 
-const gridSize = 5
-const snapDistance = 3
 const geometryTolerance = 1e-6
 
-function distance(first: Point, second: Point) {
-  return Math.hypot(first.x - second.x, first.y - second.y)
+function CoordinateInput({ label, value, onCommit }: {
+  label: string
+  value: number
+  onCommit: (value: string) => boolean
+}) {
+  const [draft, setDraft] = useState(String(value))
+
+  return (
+    <input
+      aria-label={label}
+      type="number"
+      step="0.1"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (!onCommit(draft)) setDraft(String(value))
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+      }}
+    />
+  )
 }
 
 function dot(first: Point, second: Point) {
@@ -141,80 +178,6 @@ function resolveSharedEdge(firstPanel: PanelData, secondPanel: PanelData) {
   return best
 }
 
-function snapPoint(point: Point, project: Project, enabled: boolean, excludedPanelId?: string): Point {
-  if (!enabled) return point
-
-  let bestPoint: Point | undefined
-  let bestDistance = snapDistance
-  for (const panel of project.panels) {
-    if (panel.id === excludedPanelId) continue
-    for (let index = 0; index < panel.vertices.length; index++) {
-      const start = panel.vertices[index]
-      const end = panel.vertices[(index + 1) % panel.vertices.length]
-      const vertexDistance = distance(point, start)
-      if (vertexDistance < bestDistance) {
-        bestDistance = vertexDistance
-        bestPoint = start
-      }
-
-      const edgeAmount = Math.max(0, Math.min(1,
-        ((point.x - start.x) * (end.x - start.x) + (point.y - start.y) * (end.y - start.y)) /
-        ((end.x - start.x) ** 2 + (end.y - start.y) ** 2 || 1)))
-      const edgePoint = {
-        x: start.x + edgeAmount * (end.x - start.x),
-        y: start.y + edgeAmount * (end.y - start.y),
-      }
-      const edgeDistance = distance(point, edgePoint)
-      if (edgeDistance < bestDistance) {
-        bestDistance = edgeDistance
-        bestPoint = edgePoint
-      }
-    }
-  }
-
-  return bestPoint ?? {
-    x: Math.round(point.x / gridSize) * gridSize,
-    y: Math.round(point.y / gridSize) * gridSize,
-  }
-}
-
-function polygonArea(vertices: Point[]) {
-  return Math.abs(vertices.reduce((sum, point, index) => {
-    const next = vertices[(index + 1) % vertices.length]
-    return sum + point.x * next.y - next.x * point.y
-  }, 0) / 2)
-}
-
-function segmentsIntersect(a: Point, b: Point, c: Point, d: Point) {
-  const segmentCross = (first: Point, second: Point, third: Point) =>
-    (second.x - first.x) * (third.y - first.y) - (second.y - first.y) * (third.x - first.x)
-  const onSegment = (first: Point, second: Point, point: Point) =>
-    Math.abs(segmentCross(first, second, point)) < 1e-8 &&
-    point.x >= Math.min(first.x, second.x) - 1e-8 &&
-    point.x <= Math.max(first.x, second.x) + 1e-8 &&
-    point.y >= Math.min(first.y, second.y) - 1e-8 &&
-    point.y <= Math.max(first.y, second.y) + 1e-8
-
-  const firstSide = segmentCross(a, b, c)
-  const secondSide = segmentCross(a, b, d)
-  const thirdSide = segmentCross(c, d, a)
-  const fourthSide = segmentCross(c, d, b)
-  return (firstSide * secondSide < 0 && thirdSide * fourthSide < 0) ||
-    onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b)
-}
-
-function hasSelfIntersections(vertices: Point[]) {
-  for (let first = 0; first < vertices.length; first++) {
-    const firstNext = (first + 1) % vertices.length
-    for (let second = first + 1; second < vertices.length; second++) {
-      const secondNext = (second + 1) % vertices.length
-      if (firstNext === second || secondNext === first) continue
-      if (segmentsIntersect(vertices[first], vertices[firstNext], vertices[second], vertices[secondNext])) return true
-    }
-  }
-  return false
-}
-
 function App() {
   const [project, setProject] = useState(initialProject)
   const [status, setStatus] = useState('All changes saved')
@@ -229,11 +192,24 @@ function App() {
   const [snapEnabled, setSnapEnabled] = useState(true)
   const [visibleLayers, setVisibleLayers] = useState({ panels: true, hinges: true, cuts: true, creases: true })
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d')
+  const [parentPanelId, setParentPanelId] = useState('')
+  const [childPanelId, setChildPanelId] = useState('')
+  const [foldAngle, setFoldAngle] = useState(0)
+  const [preview, setPreview] = useState<{ key: string; transforms: PanelTransforms } | null>(null)
+  const [previewError, setPreviewError] = useState<{ key: string; error: string } | null>(null)
+  const requestSequence = useRef(0)
+  const activeRequest = useRef<{ id: number; key: string; panelIds: string[] } | null>(null)
   const dragState = useRef<DragState | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
 
   const selectedPanel = project.panels.find((panel) => panel.id === selectedPanelId)
   const selectedHinge = project.hinges.find((hinge) => hinge.id === selectedHingeId) ?? null
+  const parentPanel = project.panels.find((panel) => panel.id === parentPanelId)
+  const childPanel = project.panels.find((panel) => panel.id === childPanelId)
+  const commonEdges = parentPanel && childPanel && parentPanel.id !== childPanel.id
+    ? sharedEdges(parentPanel, childPanel)
+    : []
+  const foldKey = JSON.stringify({ parentPanel, childPanel, foldAngle })
 
   const publishProject = useCallback((updatedProject: Project) => {
     setProject(updatedProject)
@@ -246,7 +222,7 @@ function App() {
   }, [])
 
   const finishPanel = useCallback(() => {
-    if (draftVertices.length < 3 || polygonArea(draftVertices) < 0.01 || hasSelfIntersections(draftVertices)) {
+    if (!isValidPanel(draftVertices)) {
       setStatus('A panel must have at least three points and a valid, non-zero area')
       return
     }
@@ -275,6 +251,26 @@ function App() {
         return
       }
 
+      if (event.data.type === 'SINGLE_HINGE_SOLVED' || event.data.type === 'SINGLE_HINGE_FAILED') {
+        const request = activeRequest.current
+        if (!request || event.data.payload?.requestId !== request.id) return
+        if (event.data.type === 'SINGLE_HINGE_FAILED') {
+          setPreview(null)
+          setPreviewError({ key: request.key, error: event.data.payload.error || 'The fold preview failed.' })
+          return
+        }
+        const transforms = event.data.payload.transforms
+        if (!transforms || !request.panelIds.every((id) =>
+          Array.isArray(transforms[id]) && transforms[id].length === 16 && transforms[id].every(Number.isFinite))) {
+          setPreview(null)
+          setPreviewError({ key: request.key, error: 'The desktop returned invalid panel transforms.' })
+          return
+        }
+        setPreview({ key: request.key, transforms })
+        setPreviewError(null)
+        return
+      }
+
       const loadedProject = event.data.payload
       setProject({
         ...loadedProject,
@@ -286,13 +282,40 @@ function App() {
       setSelectedPanelId(null)
       setSelectedHingeId(null)
       setKinematicWarnings([])
-      setStatus('All changes saved')
+      setParentPanelId('')
+      setChildPanelId('')
+      setFoldAngle(0)
+      setStatus(event.data.isDirty ? 'Unsaved changes' : 'All changes saved')
     }
 
     bridge.addEventListener('message', handleMessage)
     bridge.postMessage({ version: 1, type: 'EDITOR_READY', payload: {} })
     return () => bridge.removeEventListener('message', handleMessage)
   }, [])
+
+  useEffect(() => {
+    const bridge = window.chrome?.webview
+    activeRequest.current = null
+    if (viewMode !== '3d' || !bridge || !parentPanel || !childPanel || commonEdges.length !== 1) return
+
+    const requestId = ++requestSequence.current
+    activeRequest.current = { id: requestId, key: foldKey, panelIds: [parentPanel.id, childPanel.id] }
+    bridge.postMessage({
+      version: 1,
+      type: 'SOLVE_SINGLE_HINGE',
+      payload: {
+        requestId,
+        parentPanel,
+        childPanel,
+        start: commonEdges[0].start,
+        end: commonEdges[0].end,
+        angleDegrees: foldAngle,
+      },
+    })
+    return () => { activeRequest.current = null }
+    // foldKey contains the panel geometry and angle used by this request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foldKey, viewMode])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -440,7 +463,11 @@ function App() {
     if (panelId) {
       const panel = project.panels.find((item) => item.id === panelId)
       if (panel) {
-        dragState.current = { panelId, start: point, vertices: panel.vertices }
+        dragState.current = {
+          panelId,
+          start: snapPoint(pointerToPage(event), project, snapEnabled, panelId),
+          vertices: panel.vertices,
+        }
         event.currentTarget.setPointerCapture(event.pointerId)
       }
     }
@@ -489,20 +516,28 @@ function App() {
   }
 
   const updatePanelVertex = (index: number, axis: keyof Point, value: string) => {
-    if (!selectedPanel) return
+    if (!selectedPanel) return false
     const coordinate = Number(value)
-    if (!Number.isFinite(coordinate)) return
+    if (value.trim() === '' || !Number.isFinite(coordinate)) {
+      setStatus('Enter a finite coordinate')
+      return false
+    }
+
+    const vertices = selectedPanel.vertices.map((vertex, vertexIndex) =>
+      vertexIndex === index ? { ...vertex, [axis]: coordinate } : vertex)
+    if (!isValidPanel(vertices)) {
+      setStatus('A panel must have at least three points and a valid, non-zero area')
+      return false
+    }
+    if (coordinate === selectedPanel.vertices[index][axis]) return true
 
     publishProject({
       ...project,
       panels: project.panels.map((panel) => panel.id === selectedPanel.id
-        ? {
-          ...panel,
-          vertices: panel.vertices.map((vertex, vertexIndex) =>
-            vertexIndex === index ? { ...vertex, [axis]: coordinate } : vertex),
-        }
+        ? { ...panel, vertices }
         : panel),
     })
+    return true
   }
 
   const setActiveTool = (nextTool: Tool) => {
@@ -546,6 +581,17 @@ function App() {
 
   const panelsToRender = project.panels.map((panel) =>
     dragPreview?.panelId === panel.id ? { ...panel, vertices: dragPreview.vertices } : panel)
+  const previewTransforms = viewMode === '3d' && preview?.key === foldKey ? preview.transforms : noTransforms
+  const foldMessage = !window.chrome?.webview
+    ? 'Fold preview is available in the Windows desktop app.'
+    : !parentPanel || !childPanel
+      ? 'Choose a fixed panel and a folding panel.'
+      : parentPanel.id === childPanel.id
+        ? 'Choose two different panels.'
+        : commonEdges.length !== 1
+          ? 'Panels must share exactly one complete edge.'
+          : (previewError?.key === foldKey ? previewError.error : '') ||
+            (preview?.key === foldKey ? 'Preview only; the project is unchanged.' : 'Calculating preview…')
 
   const statusText = kinematicWarnings.length > 0
     ? `Kinematics warning: ${kinematicWarnings[0]}`
@@ -609,6 +655,7 @@ function App() {
                     setSelectedHingeId(hingeId)
                     if (hingeId) setSelectedPanelId(null)
                   }}
+                  transforms={previewTransforms}
                 />
               ) : (
                 <svg
@@ -680,6 +727,24 @@ function App() {
           <div className="section-label">PROJECT SETTINGS</div>
           <label className="field-label" htmlFor="project-name">Name</label>
           <input id="project-name" value={project.projectName} onChange={(event) => updateProjectName(event.target.value)} />
+          {viewMode === '3d' && (
+            <section className="fold-controls" aria-label="Single-hinge fold preview">
+              <div className="section-label page-label">SINGLE-HINGE PREVIEW</div>
+              <label className="field-label" htmlFor="fixed-panel">Fixed panel</label>
+              <select id="fixed-panel" value={parentPanel?.id ?? ''} onChange={(event) => setParentPanelId(event.target.value)}>
+                <option value="">Choose panel</option>
+                {project.panels.map((panel, index) => <option key={panel.id} value={panel.id}>Panel {index + 1} ({panel.id.slice(0, 8)})</option>)}
+              </select>
+              <label className="field-label" htmlFor="folding-panel">Folding panel</label>
+              <select id="folding-panel" value={childPanel?.id ?? ''} onChange={(event) => setChildPanelId(event.target.value)}>
+                <option value="">Choose panel</option>
+                {project.panels.map((panel, index) => <option key={panel.id} value={panel.id}>Panel {index + 1} ({panel.id.slice(0, 8)})</option>)}
+              </select>
+              <label className="field-label" htmlFor="fold-angle">Fold angle: {foldAngle}°</label>
+              <input id="fold-angle" type="range" min="-180" max="180" step="1" value={foldAngle} onChange={(event) => setFoldAngle(Number(event.target.value))} />
+              <div className="properties-hint" role="status">{foldMessage}</div>
+            </section>
+          )}
           {selectedPanel ? (
             <>
               <div className="section-label page-label">SELECTED PANEL</div>
@@ -689,8 +754,8 @@ function App() {
                 {selectedPanel.vertices.map((vertex, index) => (
                   <div className="vertex-row" key={`${selectedPanel.id}-${index}`}>
                     <span>{index + 1}</span>
-                    <input aria-label={`Vertex ${index + 1} X coordinate`} type="number" step="0.1" value={vertex.x} onChange={(event) => updatePanelVertex(index, 'x', event.target.value)} />
-                    <input aria-label={`Vertex ${index + 1} Y coordinate`} type="number" step="0.1" value={vertex.y} onChange={(event) => updatePanelVertex(index, 'y', event.target.value)} />
+                    <CoordinateInput key={`x-${vertex.x}`} label={`Vertex ${index + 1} X coordinate`} value={vertex.x} onCommit={(value) => updatePanelVertex(index, 'x', value)} />
+                    <CoordinateInput key={`y-${vertex.y}`} label={`Vertex ${index + 1} Y coordinate`} value={vertex.y} onCommit={(value) => updatePanelVertex(index, 'y', value)} />
                   </div>
                 ))}
               </div>

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { viewportTransform, type PanelTransforms } from './foldPreview'
+import { type PanelData, type Point } from './editorGeometry'
 
-type Point = { x: number; y: number }
-type PanelData = { id: string; vertices: Point[] }
 type FoldType = 'Mountain' | 'Valley' | 'Neutral'
 type HingeData = {
   id: string
@@ -26,6 +26,7 @@ type ThreeViewportProps = {
   selectedHingeId: string | null
   onSelectPanel: (panelId: string | null) => void
   onSelectHinge: (hingeId: string | null) => void
+  transforms: PanelTransforms
 }
 
 function resolveSignedAngle(hinge: HingeData) {
@@ -87,8 +88,25 @@ function buildPanelTransforms(panels: PanelData[], hinges: HingeData[], width: n
   return transformByPanel
 }
 
-export default function ThreeViewport({ width, height, panels, hinges, selectedPanelId, selectedHingeId, onSelectPanel, onSelectHinge }: ThreeViewportProps) {
+export default function ThreeViewport({
+  width,
+  height,
+  panels,
+  hinges,
+  selectedPanelId,
+  selectedHingeId,
+  onSelectPanel,
+  onSelectHinge,
+  transforms,
+}: ThreeViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const selectRef = useRef(onSelectPanel)
+  const selectHingeRef = useRef(onSelectHinge)
+
+  useEffect(() => {
+    selectRef.current = onSelectPanel
+    selectHingeRef.current = onSelectHinge
+  }, [onSelectPanel, onSelectHinge])
 
   useEffect(() => {
     const container = containerRef.current
@@ -99,7 +117,6 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
 
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000)
     camera.position.set(width * 0.75, height * 0.75, height * 1.25)
-
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -134,8 +151,6 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
     const panelEdges = new Map<string, THREE.LineSegments>()
     const hingeLines = new Map<string, THREE.Line>()
     const hingeHitMeshes = new Map<string, THREE.Mesh>()
-    const raycaster = new THREE.Raycaster()
-    const pointer = new THREE.Vector2()
 
     const rebuildPanels = () => {
       for (const hingeLine of hingeLines.values()) {
@@ -170,7 +185,15 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
       }
       panelMeshes.clear()
 
-      const transforms = buildPanelTransforms(panels, hinges, width, height)
+      const panelTransforms = buildPanelTransforms(panels, hinges, width, height)
+      const toCentered = new THREE.Matrix4().makeTranslation(-width / 2, 0, -height / 2)
+      const fromCentered = new THREE.Matrix4().makeTranslation(width / 2, 0, height / 2)
+      for (const [panelId, values] of Object.entries(transforms)) {
+        panelTransforms.set(
+          panelId,
+          toCentered.clone().multiply(viewportTransform(values)).multiply(fromCentered),
+        )
+      }
 
       for (const panel of panels) {
         if (panel.vertices.length < 3) continue
@@ -183,7 +206,7 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
         shape.closePath()
 
         const geometry = new THREE.ShapeGeometry(shape)
-        geometry.rotateX(-Math.PI / 2)
+        geometry.rotateX(Math.PI / 2)
         const isSelected = panel.id === selectedPanelId
         const material = new THREE.MeshStandardMaterial({
           color: isSelected ? '#d26442' : '#d9a184',
@@ -195,7 +218,7 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
         })
         const mesh = new THREE.Mesh(geometry, material)
         mesh.userData.panelId = panel.id
-        const transform = transforms.get(panel.id)
+        const transform = panelTransforms.get(panel.id)
         if (transform) {
           mesh.matrixAutoUpdate = false
           mesh.matrix.copy(transform)
@@ -244,6 +267,8 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
 
     rebuildPanels()
 
+    const raycaster = new THREE.Raycaster()
+    const pointer = new THREE.Vector2()
     const handleResize = () => {
       const { width: displayWidth, height: displayHeight } = container.getBoundingClientRect()
       if (displayWidth === 0 || displayHeight === 0) return
@@ -259,14 +284,14 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
       raycaster.setFromCamera(pointer, camera)
       const hingeHit = raycaster.intersectObjects([...hingeHitMeshes.values()], false)[0]
       if (hingeHit?.object.userData.hingeId) {
-        onSelectHinge(hingeHit.object.userData.hingeId as string)
-        onSelectPanel(null)
+        selectHingeRef.current(hingeHit.object.userData.hingeId as string)
+        selectRef.current(null)
         return
       }
 
       const panelHit = raycaster.intersectObjects([...panelMeshes.values()], false)[0]
-      onSelectPanel(panelHit ? (panelHit.object.userData.panelId as string) : null)
-      onSelectHinge(null)
+      selectRef.current(panelHit ? (panelHit.object.userData.panelId as string) : null)
+      selectHingeRef.current(null)
     }
 
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
@@ -287,10 +312,35 @@ export default function ThreeViewport({ width, height, panels, hinges, selectedP
       resizeObserver.disconnect()
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
       controls.dispose()
+      pageGeometry.dispose()
+      pageMaterial.dispose()
+      for (const mesh of panelMeshes.values()) {
+        mesh.geometry.dispose()
+        if (Array.isArray(mesh.material)) mesh.material.forEach((material) => material.dispose())
+        else mesh.material.dispose()
+      }
+      for (const edges of panelEdges.values()) {
+        edges.geometry.dispose()
+        if (Array.isArray(edges.material)) edges.material.forEach((material) => material.dispose())
+        else edges.material.dispose()
+      }
+      for (const line of hingeLines.values()) {
+        line.geometry.dispose()
+        if (Array.isArray(line.material)) line.material.forEach((material) => material.dispose())
+        else line.material.dispose()
+      }
+      for (const mesh of hingeHitMeshes.values()) {
+        mesh.geometry.dispose()
+        if (Array.isArray(mesh.material)) mesh.material.forEach((material) => material.dispose())
+        else mesh.material.dispose()
+      }
+      grid.geometry.dispose()
+      if (Array.isArray(grid.material)) grid.material.forEach((material) => material.dispose())
+      else grid.material.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [width, height, panels, hinges, selectedPanelId, selectedHingeId, onSelectPanel, onSelectHinge])
+  }, [width, height, panels, hinges, selectedPanelId, selectedHingeId, transforms])
 
   return <div ref={containerRef} className="three-viewport" aria-label="3D design viewport" />
 }

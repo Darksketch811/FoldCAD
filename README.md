@@ -23,6 +23,9 @@ Build the embedded editor first, then build and test the .NET solution:
 ```bash
 npm --prefix src/PopUpBookStudio.Editor ci
 npm --prefix src/PopUpBookStudio.Editor run build
+npm --prefix src/PopUpBookStudio.Editor test
+npx --prefix src/PopUpBookStudio.Editor playwright install chromium
+npm --prefix src/PopUpBookStudio.Editor run test:e2e
 dotnet restore PopUpBookStudio.slnx
 dotnet build PopUpBookStudio.slnx
 dotnet test PopUpBookStudio.slnx
@@ -60,13 +63,24 @@ CONTRIBUTING.md               Development and contribution guidelines
 ```
 
 The WPF host owns project file access. It and the editor exchange versioned JSON messages over the WebView2 bridge. Project files use the `.pbstudio` extension and store editable design data, not generated meshes.
+Missing legacy project fields receive defaults on load; malformed page, materials, or collection fields are rejected rather than discarded.
+
+On Windows, unsaved changes are written to a separate recovery copy every 30 seconds in
+`%LOCALAPPDATA%\PopUpBookStudio\Recovery`. After an unexpected closure, the app offers to
+restore the copy as an unsaved project; use Save As to keep it. Declined copies remain
+available for a later launch. Saving, discarding changes, or closing normally removes the
+current session's copy. Changes since the last recovery write may be lost.
 
 ## 2D editor controls
 
 - Choose **Panel**, click page points, then press Enter to finish; clicking near the first point also closes the panel.
 - Choose **Cut** or **Crease** and click two page points to add a line.
-- Choose **Select** to select and drag a panel; edit its vertex coordinates in the properties panel.
+- Choose **Select** to select and drag a panel; edit its vertex coordinates in the properties panel, then press Enter or leave the field to apply. Invalid edits are rejected.
 - Grid, vertex, and edge snapping can be toggled in the Layers panel. Escape cancels an in-progress drawing, and Delete removes the selected panel.
+
+## Single-hinge preview
+
+In the Windows desktop app, switch to 3D, choose a fixed panel and a folding panel that share exactly one complete edge, then adjust the fold-angle slider. The preview uses the desktop kinematics solver and does not change or save the project. Arbitrary hinge creation, animation, and browser-preview simulation are not yet available.
 
 ## Architecture rules
 
@@ -84,7 +98,7 @@ The initial MVP is the WPF desktop shell, React editor, single-hinge and V-fold 
 
 1. Test and improve the existing 2D editor in a browser.
 2. Harden geometry and project persistence, including tests and recovery.
-3. Build the 3D viewport, then implement folding and mechanisms.
+3. Build the 3D viewport, then extend the tree-based mechanism graph and deterministic forward kinematics with fold controls, animation, and V-fold/parallel-fold support.
 4. Add manufacturing export.
 
 Windows desktop testing remains pending. See [the detailed roadmap](ReadMe.md#19-development-roadmap) for the full priorities and subsequent phases.
